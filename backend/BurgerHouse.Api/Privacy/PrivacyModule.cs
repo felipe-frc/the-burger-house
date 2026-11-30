@@ -128,7 +128,8 @@ public sealed class PrivacyController(PrivacyService service, PrivacyDbContext p
         requestsEnabled = await service.Available(ct), options.Value.ControllerName, options.Value.BusinessId,
         options.Value.BusinessAddress, options.Value.PrivacyContact, options.Value.RetentionPolicyVersion, draft = true,
     };
-    [HttpPost("requests"), RequestSizeLimit(8192)]
+    // Stateless header-authenticated endpoint (X-Order-Access bound to OrderId); does not use browser cookies.
+    [HttpPost("requests"), IgnoreAntiforgeryToken, RequestSizeLimit(8192)]
     public async Task<IActionResult> Submit(SubmitPrivacyRequest command, CancellationToken ct)
     {
         if (!Owns(command.OrderId)) return NotFound();

@@ -30,7 +30,9 @@ public sealed class DeliveryTrackingController(IDeliveryTrackingService service,
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class CourierPositionController(IDeliveryTrackingService service, TimeProvider clock) : ControllerBase
 {
+    // Stateless Bearer-token endpoint; does not authenticate via browser cookies.
     [HttpPost]
+    [IgnoreAntiforgeryToken]
     public async Task<IActionResult> Start(int id, CancellationToken ct)
     {
         var token = Bearer();

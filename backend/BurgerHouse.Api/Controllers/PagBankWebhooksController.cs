@@ -26,7 +26,9 @@ public sealed class PagBankWebhooksController(
     private static readonly JsonSerializerOptions JsonOptions =
         new(JsonSerializerDefaults.Web);
 
+    // Server-to-server webhook authenticated by mandatory ECDSA/SHA-256 x-payload-signature; never uses browser cookies.
     [HttpPost]
+    [IgnoreAntiforgeryToken]
     [Consumes("application/json")]
     [RequestSizeLimit(MaximumPayloadBytes)]
     public async Task<IActionResult> Receive(
