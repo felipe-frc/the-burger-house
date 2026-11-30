@@ -28,7 +28,7 @@
     "test:coverage": "vitest run --config vitest.config.ts --coverage",
     "build:quality": "node scripts/quality/build-package.mjs",
     "test:browser:quality": "node scripts/quality/test-browser.mjs",
-    "test:policies": "node --test tests/publication-policy.test.mjs tests/homologation-static.test.mjs tests/portfolio-checkout-policy.test.mjs tests/quality-tools.test.mjs",
+    "test:policies": "node --test tests/publication-policy.test.mjs tests/homologation-static.test.mjs tests/portfolio-checkout-policy.test.mjs tests/quality-tools.test.mjs tests/controlled-payment-gateway.test.mjs",
     "audit:dependencies": "node scripts/quality/audit-dependencies.mjs npm",
     "audit:nuget": "node scripts/quality/audit-dependencies.mjs nuget",
     "test:gates:negative": "node scripts/quality/prove-gates.mjs"

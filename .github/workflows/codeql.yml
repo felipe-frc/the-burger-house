@@ -14,6 +14,10 @@ jobs:
     name: CodeQL (${{ matrix.language }})
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    env:
+      # The full-result gate must see existing findings as well as the PR diff.
+      CODEQL_ACTION_DIFF_INFORMED_QUERIES: 'false'
+      CODEQL_ACTION_OVERLAY_ANALYSIS: 'false'
     permissions:
       contents: read
       security-events: write
@@ -38,6 +42,7 @@ jobs:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
           queries: security-extended
+          tools: linked
       - name: Build .NET 10 solution for CodeQL
         if: matrix.language == 'csharp'
         run: |

@@ -43,7 +43,7 @@ export function checkSecurity(kind, report, { acceptReviewedFinding = () => fals
       if (blocked(item.severity)) findings.push(name);
     }
   } else if (kind === 'nuget') {
-    if (report.version !== 1 || !Array.isArray(report.projects) || !report.projects.length || !report.parameters?.includes('--include-transitive') || !report.parameters?.includes('--vulnerable') || report.problems?.some(problem => problem.level?.toLowerCase() === 'error')) throw new Error('Invalid or incomplete NuGet audit.');
+    if (report.version !== 1 || !Array.isArray(report.projects) || !report.projects.length || !report.parameters?.includes('--include-transitive') || !report.parameters?.includes('--vulnerable') || report.problems?.some(problem => ['error', 'warning'].includes(problem.level?.toLowerCase()))) throw new Error('Invalid or incomplete NuGet audit.');
     for (const project of report.projects) for (const framework of project.frameworks ?? []) for (const item of [...framework.topLevelPackages ?? [], ...framework.transitivePackages ?? []]) {
       for (const advisory of item.vulnerabilities ?? []) {
         if (!severities.has(advisory.severity?.toLowerCase())) throw new Error('Unknown NuGet advisory severity.');
@@ -53,6 +53,7 @@ export function checkSecurity(kind, report, { acceptReviewedFinding = () => fals
   } else if (kind === 'sarif') {
     if (report.version !== '2.1.0' || !Array.isArray(report.runs) || !report.runs.length) throw new Error('Invalid SARIF analysis.');
     for (const run of report.runs) {
+      if (String(run.properties?.incrementalMode ?? '').includes('diff-informed')) throw new Error('Full CodeQL analysis is required; a diff-only report cannot approve this gate.');
       if (!run.tool?.driver?.name || !Array.isArray(run.tool.driver.rules) || !Array.isArray(run.results) || run.invocations?.some(invocation => invocation.executionSuccessful === false || invocation.toolExecutionNotifications?.some(note => note.level === 'error'))) throw new Error('Static analyzer failed.');
       for (const item of run.results) {
         const rule = resolveSarifRule(run, item);
