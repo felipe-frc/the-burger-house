@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { JSDOM } from "jsdom";
 
 // Read-only deployment rehearsal: never signs in, creates orders, prepares
 // payments, follows authentication redirects or changes access protection.
@@ -119,20 +120,37 @@ export async function verifyHostedPreview(origin, fetcher = fetch) {
       const policy = response.headers.get("content-security-policy") ?? "";
       const scriptPolicy = policy.split(";").find((p) => p.trim().startsWith("script-src")) ?? "";
       const nonce = /'nonce-([^']+)'/.exec(scriptPolicy)?.[1];
-      const scripts = [...html.matchAll(/<script\b([^>]*)>/g)];
-      check.applicationPage = !/<title>\s*Login\s*[–-]\s*Vercel\s*<\/title>/i.test(html);
+      const dom = new JSDOM(html);
+      let scripts = [];
+      let hasRoot = false;
+      let pageTitle = "";
+      try {
+        const { document } = dom.window;
+        pageTitle = document.title ?? "";
+        hasRoot = Boolean(document.getElementById("root"));
+        scripts = [...document.querySelectorAll("script")].map((node) => ({
+          nonce: node.getAttribute("nonce"),
+          type: node.getAttribute("type"),
+          id: node.getAttribute("id"),
+          src: node.getAttribute("src"),
+        }));
+      } finally {
+        dom.window.close();
+      }
+      check.applicationPage = !/^\s*Login\s*[–-]\s*Vercel\s*$/i.test(pageTitle);
       check.nonceScriptsValid =
         !!nonce &&
         Buffer.from(nonce, "base64").length >= 16 &&
         scripts.length > 0 &&
-        scripts.every(([, attrs]) => attrs.includes(`nonce="${nonce}"`));
+        scripts.every((script) => script.nonce === nonce);
       check.scriptPolicyStrict =
         !scriptPolicy.includes("unsafe-inline") && !scriptPolicy.includes("unsafe-eval") && !!nonce;
       check.noStore = /no-store/i.test(response.headers.get("cache-control") ?? "");
-      const staticPage = /\bid="root"/.test(html) &&
-        scripts.some(([, attrs]) => /(?:^|\s)type="module"/.test(attrs)) &&
-        scripts.every(([, attrs]) => /(?:^|\s)src="\/assets\/[\w.-]+\.js"/.test(attrs) ||
-          (/(?:^|\s)id="tbh-font-guard-script"/.test(attrs) && /(?:^|\s)src="\/font-guard\.js"/.test(attrs)));
+      const staticPage = hasRoot &&
+        scripts.some((script) => script.type === "module") &&
+        scripts.every((script) =>
+          (typeof script.src === "string" && /^\/assets\/[\w.-]+\.js$/.test(script.src)) ||
+          (script.id === "tbh-font-guard-script" && script.src === "/font-guard.js"));
       const mode = staticPage ? "static" : "ssr";
       const consistentMode = !report.entryMode || report.entryMode === mode;
       report.entryMode = mode;
@@ -149,9 +167,9 @@ export async function verifyHostedPreview(origin, fetcher = fetch) {
       if (staticPage) {
         // Vite entry and the existing font guard replace legacy SSR scripts.
         // Check their actual responses; recognizing the markup alone is insufficient.
-        for (const [, attrs] of scripts) {
-          const asset = /(?:^|\s)src="([^"]+)"/.exec(attrs)[1];
-          if (checkedScripts.has(asset)) continue;
+        for (const script of scripts) {
+          const asset = script.src;
+          if (!asset || checkedScripts.has(asset)) continue;
           checkedScripts.add(asset);
           const response = await fetcher(`${target.origin}${asset}`, {
             method: "GET", redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(15000),

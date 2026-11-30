@@ -36,7 +36,15 @@ test('analytics is off until explicit configuration and consent; payloads exclud
   assert.equal(events.filter(value => value[1] === 'purchase').length, 0);
   const payload = JSON.stringify(events);
   for (const sensitive of ['must-not-leak', 'email=', 'order_id', 'payment_id', 'customer', 'taxId', 'cpf', '42', 'value', 'revenue']) assert.equal(payload.includes(sensitive), false, sensitive);
-  assert.ok(payload.includes('https://store.example.invalid/menu'));
+  const pageLocations = events.map(entry => (entry[2] as Record<string, unknown> | undefined)?.page_location).filter((value): value is string => typeof value === 'string');
+  assert.ok(pageLocations.length > 0);
+  for (const rawUrl of pageLocations) {
+    const parsed = new URL(rawUrl);
+    assert.equal(parsed.protocol, 'https:');
+    assert.equal(parsed.hostname, 'store.example.invalid');
+    assert.equal(parsed.pathname, '/menu');
+    assert.equal(parsed.search, '');
+  }
   saveConsent({ maps: false, analytics: false });
   assert.equal(document.scripts.length, 0);
   assert.equal((window as unknown as Record<string, unknown>)[`ga-disable-${id}`], true);
