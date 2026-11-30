@@ -22,7 +22,7 @@ public sealed class AdminForwardingOptionsTests
         services.AddOwnerAdministration(configuration, false);
         using var provider = services.BuildServiceProvider();
         var options = provider.GetRequiredService<IOptions<ForwardedHeadersOptions>>().Value;
-        Assert.DoesNotContain(options.KnownNetworks, network => network.Contains(IPAddress.Parse("10.12.3.4")));
+        Assert.DoesNotContain(options.KnownIPNetworks, network => network.Contains(IPAddress.Parse("10.12.3.4")));
     }
 
     [Fact]
@@ -49,14 +49,14 @@ public sealed class AdminForwardingOptionsTests
         services.Configure<ForwardedHeadersOptions>(options =>
         {
             options.KnownProxies.Add(proxy);
-            options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(IPAddress.Parse("198.18.0.0"), 24));
+            options.KnownIPNetworks.Add(new System.Net.IPNetwork(IPAddress.Parse("198.18.0.0"), 24));
         });
         services.AddOwnerAdministration(new ConfigurationBuilder().Build(), false);
         using var provider = services.BuildServiceProvider();
         var options = provider.GetRequiredService<IOptions<ForwardedHeadersOptions>>().Value;
         Assert.Contains(proxy, options.KnownProxies);
-        Assert.Contains(options.KnownNetworks, network => network.Contains(IPAddress.Parse("198.18.0.5")));
-        Assert.DoesNotContain(options.KnownNetworks, network => network.Contains(IPAddress.Parse("203.0.113.1")));
+        Assert.Contains(options.KnownIPNetworks, network => network.Contains(IPAddress.Parse("198.18.0.5")));
+        Assert.DoesNotContain(options.KnownIPNetworks, network => network.Contains(IPAddress.Parse("203.0.113.1")));
     }
 
     [Theory]
@@ -68,7 +68,7 @@ public sealed class AdminForwardingOptionsTests
         services.AddLogging();
         services.Configure<ForwardedHeadersOptions>(options =>
         {
-            if (network) options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(IPAddress.Any, 0));
+            if (network) options.KnownIPNetworks.Add(new System.Net.IPNetwork(IPAddress.Any, 0));
             else options.KnownProxies.Add(IPAddress.Any);
         });
         services.AddOwnerAdministration(new ConfigurationBuilder().Build(), false);
@@ -83,7 +83,7 @@ public sealed class AdminForwardingOptionsTests
         services.AddLogging();
         services.Configure<ForwardedHeadersOptions>(options =>
         {
-            options.KnownProxies.Clear(); options.KnownNetworks.Clear();
+            options.KnownProxies.Clear(); options.KnownIPNetworks.Clear();
             options.ForwardLimit = null;
             options.ForwardedHeaders = ForwardedHeaders.All;
         });
@@ -93,8 +93,8 @@ public sealed class AdminForwardingOptionsTests
         Assert.Equal(1, options.ForwardLimit);
         Assert.Equal(ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto, options.ForwardedHeaders);
         Assert.Contains(IPAddress.IPv6Loopback, options.KnownProxies);
-        Assert.Contains(options.KnownNetworks, network => network.Contains(IPAddress.Loopback));
-        Assert.DoesNotContain(options.KnownNetworks, network => network.Contains(IPAddress.Parse("203.0.113.1")));
+        Assert.Contains(options.KnownIPNetworks, network => network.Contains(IPAddress.Loopback));
+        Assert.DoesNotContain(options.KnownIPNetworks, network => network.Contains(IPAddress.Parse("203.0.113.1")));
     }
 
     [Theory]

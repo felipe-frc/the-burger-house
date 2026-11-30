@@ -33,8 +33,8 @@ public static class AdminSecurity
             options.ForwardLimit = configuration.GetValue<int?>("Admin:ForwardedHeaders:ForwardLimit") ?? 1;
             if (!options.KnownProxies.Contains(IPAddress.IPv6Loopback))
                 options.KnownProxies.Add(IPAddress.IPv6Loopback);
-            if (!options.KnownNetworks.Any(network => network.Contains(IPAddress.Loopback)))
-                options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(IPAddress.Loopback, 8));
+            if (!options.KnownIPNetworks.Any(network => network.Contains(IPAddress.Loopback)))
+                options.KnownIPNetworks.Add(new System.Net.IPNetwork(IPAddress.Parse("127.0.0.0"), 8));
             if (configuration.GetValue<bool>("Admin:ForwardedHeaders:UseAzureAppServiceNetworks"))
             {
                 // Opt-in deployment boundary: Kestrel must only be reachable through App Service ingress.
@@ -47,8 +47,8 @@ public static class AdminSecurity
                 foreach (var (address, prefix) in new[] { ("10.0.0.0", 8), ("172.16.0.0", 12), ("192.168.0.0", 16), ("169.254.0.0", 16) })
                 {
                     var ip = IPAddress.Parse(address);
-                    options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(ip, prefix));
-                    options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(ip.MapToIPv6(), prefix + 96));
+                    options.KnownIPNetworks.Add(new System.Net.IPNetwork(ip, prefix));
+                    options.KnownIPNetworks.Add(new System.Net.IPNetwork(ip.MapToIPv6(), prefix + 96));
                 }
             }
             foreach (var value in configuration.GetSection("Admin:ForwardedHeaders:KnownProxies").Get<string[]>() ?? [])
@@ -61,10 +61,10 @@ public static class AdminSecurity
             {
                 if (!System.Net.IPNetwork.TryParse(value, out var network) || network.PrefixLength == 0)
                     throw new InvalidOperationException("Invalid trusted Admin proxy network configuration.");
-                options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(network.BaseAddress, network.PrefixLength));
+                options.KnownIPNetworks.Add(new System.Net.IPNetwork(network.BaseAddress, network.PrefixLength));
             }
         }).Validate(options => options.KnownProxies.All(proxy => !proxy.Equals(IPAddress.Any) && !proxy.Equals(IPAddress.IPv6Any)) &&
-            options.KnownNetworks.All(network => network.PrefixLength > 0),
+            options.KnownIPNetworks.All(network => network.PrefixLength > 0),
             "Admin forwarding cannot trust every proxy or network.")
         .Validate(options => options.ForwardLimit is >= 1 and <= 5,
             "Admin forwarding requires a finite hop limit between 1 and 5.").ValidateOnStart();
