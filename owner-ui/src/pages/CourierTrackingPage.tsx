@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { MapPin } from 'lucide-react';
 import { BrandIdentity } from '../components/common/BrandIdentity';
 
@@ -22,13 +22,13 @@ export default function CourierTrackingPage({ orderId }: { orderId: string }) {
     run.current = null;
   }
 
-  async function stopRemote() {
+  const stopRemote = useCallback(async () => {
     try {
       const response = await fetch(endpoint, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` },
         credentials: 'omit', cache: 'no-store', keepalive: true });
       return response.ok || [401, 410].includes(response.status);
     } catch { return false; }
-  }
+  }, [endpoint, token]);
 
   useEffect(() => {
     history.replaceState(history.state, '', window.location.pathname);
@@ -49,7 +49,7 @@ export default function CourierTrackingPage({ orderId }: { orderId: string }) {
       window.removeEventListener('offline', suspend);
       stopLocal();
     };
-  }, [endpoint, token]);
+  }, [endpoint, token, stopRemote]);
 
   function start() {
     if (!navigator.geolocation || !window.isSecureContext) { setFeedback('A localização precisa de HTTPS e de um navegador compatível.'); return; }

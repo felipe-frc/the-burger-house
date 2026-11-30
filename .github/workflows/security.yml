@@ -1,0 +1,56 @@
+name: Security
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '17 6 * * 1'
+permissions:
+  contents: read
+concurrency:
+  group: security-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  scanners:
+    name: Secret and dependency gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          global-json-file: global.json
+      - name: Install checksum-verified local tools
+        run: bash scripts/quality/install-tools.sh "${{ runner.temp }}/quality-tools"
+      - name: Scan accessible Git history with redaction
+        run: |
+          mkdir -p test-results/quality/security
+          gitleaks git --log-opts="--all" --redact=100 --config .gitleaks.toml --report-format json --report-path test-results/quality/security/gitleaks.json
+      - run: python scripts/check-publication.py --history
+      - run: npm run audit:dependencies
+      - run: dotnet restore backend/BurgerHouse.sln
+      - run: npm run audit:nuget
+      - name: Upload scanner diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: security-reports
+          path: test-results/quality/security/
+          retention-days: 7
+          if-no-files-found: error
+  dependency-review:
+    name: Dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+          comment-summary-in-pr: never

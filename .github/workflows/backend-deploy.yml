@@ -10,27 +10,20 @@ on:
   push:
     branches:
       - main
-    paths:
-      - "backend/**"
-      - "global.json"
-      - "Dockerfile"
-      - "scripts/test-postgres.ps1"
-      - ".github/workflows/backend-deploy.yml"
-      - ".github/workflows/backend-deploy-manual.yml"
 
   pull_request:
     branches: [main]
-    paths:
-      - "backend/**"
-      - "global.json"
-      - "Dockerfile"
-      - "scripts/test-postgres.ps1"
-      - ".github/workflows/backend-deploy.yml"
-      - ".github/workflows/backend-deploy-manual.yml"
   workflow_call:
+
+permissions:
+  contents: read
+concurrency:
+  group: backend-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
   build:
+    timeout-minutes: 20
     runs-on: ubuntu-latest
     env:
       TBH_POSTGRES_FLOW: ""
@@ -42,10 +35,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Set up .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           global-json-file: global.json
 
@@ -56,26 +49,34 @@ jobs:
         run: dotnet build backend/BurgerHouse.sln --configuration Release --no-restore
 
       - name: Test
-        run: dotnet test backend/BurgerHouse.sln --configuration Release --no-build --no-restore --logger trx --results-directory "${{ runner.temp }}/backend-tests/sqlite"
+        run: dotnet test backend/BurgerHouse.sln --configuration Release --no-build --no-restore --collect:"XPlat Code Coverage" --logger trx --results-directory "${{ runner.temp }}/backend-tests/sqlite"
+
+      - name: Enforce measured backend coverage budgets
+        run: python scripts/quality/coverage.py backend "${{ runner.temp }}/backend-tests/sqlite" --check --output "${{ runner.temp }}/backend-tests/sqlite/coverage-summary.json"
 
       - name: Upload SQLite test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: backend-sqlite-results
           path: ${{ runner.temp }}/backend-tests/sqlite/
+          retention-days: 7
+          if-no-files-found: error
 
       - name: Publish
         run: dotnet publish backend/BurgerHouse.Api/BurgerHouse.Api.csproj --configuration Release --no-build --output ${{ env.DOTNET_ROOT }}/myapp /p:UseAppHost=false
 
       - name: Upload artifact for deployment job
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: .net-app
           path: ${{ env.DOTNET_ROOT }}/myapp
+          retention-days: 1
+          if-no-files-found: error
 
   postgres:
     name: PostgreSQL 18 integration (required)
+    timeout-minutes: 20
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -99,9 +100,9 @@ jobs:
       TBH_EXTERNAL_SANDBOX: "0"
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Set up .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           global-json-file: global.json
       - name: Restore dependencies
@@ -113,7 +114,9 @@ jobs:
         run: ./scripts/test-postgres.ps1 -NoBuild -ResultsDirectory "${{ runner.temp }}/backend-tests/postgres"
       - name: Upload PostgreSQL test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: backend-postgres-results
           path: ${{ runner.temp }}/backend-tests/postgres/
+          retention-days: 7
+          if-no-files-found: error

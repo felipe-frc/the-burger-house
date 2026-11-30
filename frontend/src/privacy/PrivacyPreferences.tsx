@@ -3,8 +3,7 @@ import { denied, saveConsent, type Choices } from './consent';
 import { useConsent } from './useConsent';
 import './privacy.css';
 
-export const OPEN_PRIVACY = 'burger-house-open-privacy';
-export function openPrivacyPreferences() { window.dispatchEvent(new Event(OPEN_PRIVACY)); }
+import { OPEN_PRIVACY } from './preferencesEvents';
 
 export function PrivacyPreferences({ english, suspended }: { english: boolean; suspended: boolean }) {
   const consent = useConsent();
@@ -20,7 +19,7 @@ export function PrivacyPreferences({ english, suspended }: { english: boolean; s
     };
     window.addEventListener(OPEN_PRIVACY, show);
     return () => window.removeEventListener(OPEN_PRIVACY, show);
-  }, [consent?.maps, consent?.analytics]);
+  }, [consent]);
   useEffect(() => { if (open && !suspended) heading.current?.focus({ preventScroll: true }); }, [open, suspended]);
   const finish = (next: Choices) => {
     saveConsent(next); setOpen(false); setCustomizing(false);

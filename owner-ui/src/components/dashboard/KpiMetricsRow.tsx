@@ -1,6 +1,7 @@
 import { Coins, ShoppingCart, ReceiptText, CreditCard, Clock3 } from 'lucide-react';
 import { useEffect, useRef, type CSSProperties } from 'react';
-import { CurrencyValue, formatBRL } from '../common/CurrencyValue';
+import { CurrencyValue } from '../common/CurrencyValue';
+import { formatBRL } from '../../services/currency';
 import { informationalKpiAppearance, kitchenKpiAppearance, type KpiAppearance } from '../../services/ownerOverviewAppearance';
 import { MetallicKpiCard } from './MetallicKpiCard';
 

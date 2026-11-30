@@ -15,6 +15,19 @@ const screens = [
   ['finance','Financeiro'],['reports','Relatórios'],['team','Equipe'],['settings','Configurações'],
 ];
 
+test('Layout measurements settle paused finite animations',async({page})=>{
+ test.setTimeout(10000);
+ await page.setContent('<main><button>Controle sintético</button></main>');
+ await page.evaluate(()=>{
+  const animation=document.querySelector('main').animate([{opacity:0},{opacity:1}],{duration:1000,fill:'both'});
+  animation.pause();
+ });
+ const evidence=[];
+ await assertUsable(page,'Paused animation regression',evidence);
+ expect(evidence).toHaveLength(1);
+ expect(await page.locator('main').evaluate(el=>getComputedStyle(el).opacity)).toBe('1');
+});
+
 for(const width of [320,360,375,390,414,768,820,1024,1280,1440,1920]) {
  for(const dark of [false,true]) test('all Owner screens and overlays '+width+'px '+(dark?'dark':'light'),async({page},info)=>{
   test.setTimeout(120000);const evidence=[];
@@ -104,9 +117,9 @@ for(const [width,height] of [[820,360],[640,450]]) for(const dark of [false,true
   await page.setViewportSize({width,height});
   await page.addInitScript(dark=>localStorage.setItem('tbh-owner-theme',dark?'dark':'light'),dark);
   await fixture(page);await operationalRecords(page);
-  await page.goto('/admin/dashboard');await signIn(page);
+  await page.goto('/admin/dashboard');await signIn(page);await expect(page.locator('.owner-overview')).toBeVisible();
   for(const [route,label] of screens){
-   await page.goto('/admin/'+route);await expect(page.locator('main h1, main h2').first()).toBeVisible();
+   await page.goto('/admin/'+route);await expect(page.locator('main.owner-main h1, main.owner-main h2').first()).toBeVisible();
    await assertUsable(page,label+' low-height',evidence);
   }
   await page.getByRole('button',{name:'Abrir agenda',exact:true}).click();

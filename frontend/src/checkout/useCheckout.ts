@@ -64,6 +64,9 @@ export function useCheckout({ isOpen, cart, onUpdateCart, onOpen, initialMode, s
   const [pricedQuote, setPricedQuote] = useState<{ key: string; subtotal: number; discount: number; total: number } | null>(null);
   const customized = !!couponCode || cart.some(item => item.extras.length > 0);
   const quoteKey = JSON.stringify({ items: items.map(item => ({ code: item.code, price: item.price, quantity: item.quantity, extras: item.extras })), couponCode, orderType: form.fulfillment });
+  const quoteBody = JSON.stringify({ orderType: form.fulfillment, couponCode, items: items.map(item => ({
+    productCode: item.code, quantity: item.quantity, extras: item.extras,
+  })) });
   const [pricingBusy, setPricingBusy] = useState(false);
   useEffect(() => {
     if (!isOpen) return;
@@ -86,14 +89,12 @@ export function useCheckout({ isOpen, cart, onUpdateCart, onOpen, initialMode, s
     setPricingBusy(true); setPricingMessage('');
     apiRequest<{ subtotal: number; discount: number; total: number }>('/api/orders/quote', {
       method: 'POST', signal: controller.signal,
-      body: JSON.stringify({ orderType: form.fulfillment, couponCode, items: items.map(item => ({
-        productCode: item.code, quantity: item.quantity, extras: item.extras,
-      })) }),
+      body: quoteBody,
     }).then(quote => { if (!controller.signal.aborted) setPricedQuote({ ...quote, key: quoteKey }); })
       .catch(error => { if (!controller.signal.aborted) { setPricedQuote(null); setPricingMessage(error instanceof Error ? error.message : 'Não foi possível validar a sacola.'); } })
       .finally(() => { if (!controller.signal.aborted) setPricingBusy(false); });
     return () => controller.abort();
-  }, [quoteKey, customized]);
+  }, [quoteKey, quoteBody, customized]);
   const itemSubtotal = customized && pricedQuote?.key === quoteKey ? pricedQuote.subtotal : subtotal(items);
   const discount = customized && pricedQuote?.key === quoteKey ? pricedQuote.discount : 0;
   const deliveryFee = cart.length && form.fulfillment === 'delivery' ? STORE_CONFIG.deliveryFeeEstimate : 0;

@@ -2,7 +2,7 @@ import React from 'react';
 import { ArrowUpRight, Award, Clock, MapPin, Phone } from 'lucide-react';
 import { scrollToLandingSection } from '../utils/landingNavigation';
 import { DEMO_LOCATION } from '../utils/demoLocation';
-import { openPrivacyPreferences } from '../privacy/PrivacyPreferences';
+import { openPrivacyPreferences } from '../privacy/preferencesEvents';
 import { publicWhatsAppNumber } from '../privacy/publicContact';
 import './Footer.css';
 

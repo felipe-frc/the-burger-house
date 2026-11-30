@@ -104,7 +104,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.useFakeTimers();
   vi.stubEnv("VITE_FORCE_STORE_OPEN", "false");
-  vi.setSystemTime(new Date("2026-01-01T20:00:00"));
+  vi.setSystemTime(new Date("2026-01-01T20:00:00-03:00"));
   localStorage.clear();
   sessionStorage.clear();
   setupOrderDom();
@@ -372,10 +372,23 @@ it("blocks checkout for an empty cart or closed restaurant", async () => {
   document.getElementById("back-to-review-btn").click();
   expect(document.getElementById("review-total").textContent).toContain("0,00");
   state.setCart([{ id: "burger-praiano", quantity: 1, price: 43.9 }]);
-  vi.setSystemTime(new Date("2026-01-01T10:00:00"));
+  vi.setSystemTime(new Date("2026-01-01T10:00:00-03:00"));
   document.getElementById("go-to-address-btn").click();
   document.getElementById("go-to-review-btn").click();
   await order.openPaymentStep();
   document.getElementById("close-modal-btn").click();
   expect(mocks.createOrder).not.toHaveBeenCalled();
+});
+it("evaluates America/Sao_Paulo opening, closing and UTC day-transition boundaries regardless of OS timezone", async () => {
+  const { isStoreOpenNow } = await import("../scripts/utils.js");
+  // Before opening (17:59:59 BRT = 20:59:59 UTC)
+  expect(isStoreOpenNow(new Date("2026-01-01T17:59:59-03:00"))).toBe(false);
+  // Exact opening boundary (18:00:00 BRT = 21:00:00 UTC)
+  expect(isStoreOpenNow(new Date("2026-01-01T18:00:00-03:00"))).toBe(true);
+  // Still open after UTC midnight (22:59:59 BRT = 2026-01-02T01:59:59Z)
+  expect(isStoreOpenNow(new Date("2026-01-02T01:59:59Z"))).toBe(true);
+  // Exact closing boundary (23:00:00 BRT = 2026-01-02T02:00:00Z)
+  expect(isStoreOpenNow(new Date("2026-01-02T02:00:00Z"))).toBe(false);
+  // Closed after BRT midnight (00:30:00 BRT = 03:30:00 UTC)
+  expect(isStoreOpenNow(new Date("2026-01-02T00:30:00-03:00"))).toBe(false);
 });

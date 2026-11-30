@@ -1,15 +1,22 @@
 name: Official storefront
 on:
   push:
-    branches: [main, 'feat/**', 'fix/**', 'refactor/**', 'feature/**', 'chore/**']
+    branches: [main]
   pull_request:
     branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: web-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 jobs:
   quality:
+    name: Web quality
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
           cache: npm
@@ -20,13 +27,61 @@ jobs:
       - run: npm ci
       - run: npm ci --prefix frontend
       - run: npm ci --prefix owner-ui
+      - run: npm run lint
       - run: npm run typecheck
-      - run: npm test
-      - run: npm run test:frontend
-      - run: npm --prefix owner-ui test
-      - run: npm run build
-      - run: npm run build:owner
-      - uses: actions/upload-artifact@v4
+      - run: npm run test:coverage
+      - run: npm --prefix frontend run test:coverage
+      - run: npm --prefix owner-ui run test:coverage
+      - run: python scripts/quality/coverage.py web --check --output test-results/quality/web-coverage.json
+      - run: npm run test:policies
+      - run: python tests/coverage-policy.test.py
+      - run: node scripts/quality/build-package.mjs
+      - run: npm run test:legacy
+      - name: Upload measured coverage and policy reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: official-storefront
-          path: frontend/dist/
+          name: web-quality-reports
+          path: |
+            coverage/
+            frontend/coverage/
+            owner-ui/coverage/
+            test-results/quality/
+          retention-days: 7
+          if-no-files-found: error
+      - name: Upload verified official package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: official-web-package
+          path: ${{ env.BURGER_BUILD_OUTPUT_DIR }}/
+          retention-days: 1
+          if-no-files-found: error
+  browser:
+    name: Browser and accessibility
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - run: npx --no-install playwright install --with-deps chromium
+      - name: Set isolated package path
+        run: echo "BURGER_BUILD_OUTPUT_DIR=$RUNNER_TEMP/official-web-package" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: official-web-package
+          path: ${{ env.BURGER_BUILD_OUTPUT_DIR }}
+      - run: npm run test:browser:quality
+      - name: Upload browser results, traces and failure screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: browser-quality-reports
+          path: test-results/quality/browser/
+          retention-days: 7
+          if-no-files-found: error

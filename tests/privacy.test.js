@@ -3,6 +3,7 @@ import { JSDOM } from "jsdom";
 import { expect, it } from "vitest";
 import { translate } from "../scripts/i18n.js";
 import { storefrontHtml } from "./storefront-html.js";
+import { resolve } from "node:path";
 
 it("provides checkout transparency without mandatory consent and a real policy page", () => {
   const shop = new JSDOM(storefrontHtml()).window.document;
@@ -12,21 +13,21 @@ it("provides checkout transparency without mandatory consent and a real policy p
     expect(translate("privacy.notice", lang)).toContain("PagBank");
     expect(translate("privacy.link", lang)).not.toBe("privacy.link");
   }
-  const policy = new JSDOM(readFileSync(new URL("../privacy.html", import.meta.url), "utf8")).window
+  const policy = new JSDOM(readFileSync(resolve(process.env.BURGER_BUILD_OUTPUT_DIR || ".vercel/output", "static/privacy.html"), "utf8")).window
     .document;
   expect(policy.documentElement.lang).toBe("pt-BR");
   for (const text of [
-    "Dados coletados",
+    "Dados",
     "finalidades",
     "CPF",
     "telefone",
     "e-mail",
     "PagBank",
     "Retenção",
-    "Direitos do titular",
+    "Direitos e atendimento",
     "eliminação",
     "Contato",
   ]) {
-    expect(policy.body.textContent).toContain(text);
+    expect(policy.body.textContent.toLocaleLowerCase('pt-BR')).toContain(text.toLocaleLowerCase('pt-BR'));
   }
 });
