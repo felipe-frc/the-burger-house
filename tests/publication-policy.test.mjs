@@ -19,8 +19,16 @@ test('legitimate project images remain public while every historical address ali
 test('automatic backend CI contains build and tests, without any deployment job or Azure login', () => {
   const source=readFileSync('.github/workflows/backend-deploy.yml','utf8'), workflow=yaml.load(source);
   assert(workflow.on.push); assert(workflow.on.pull_request); assert('workflow_call' in workflow.on);
-  assert.deepEqual(Object.keys(workflow.jobs),['build']);
+  assert.deepEqual(Object.keys(workflow.jobs),['build','postgres']);
   assert(source.includes('dotnet test')); assert(source.includes('dotnet build'));
+  const gate=workflow.jobs.postgres;
+  assert.equal(gate.services.postgres.image,'postgres:18');
+  assert.match(gate.services.postgres.options,/pg_isready/);
+  assert.equal(gate.env.TBH_REQUIRE_POSTGRES,'1');
+  assert.match(gate.env.TBH_POSTGRES_FLOW,/Host=127\.0\.0\.1;.*Database=tbh_migration_lab/);
+  assert(gate.steps.some(step => step.run?.includes('./scripts/test-postgres.ps1')));
+  assert.equal(gate.if,undefined);
+  assert.equal(gate['continue-on-error'],undefined);
   assert(!source.includes('azure/login')); assert(!source.includes('azure/webapps-deploy'));
 });
 test('production deploy is opt-in, main-only, uses CI and a protected environment boundary', () => {
@@ -28,6 +36,7 @@ test('production deploy is opt-in, main-only, uses CI and a protected environmen
   assert.deepEqual(Object.keys(workflow.on),['workflow_dispatch']);
   assert.equal(workflow.on.workflow_dispatch.inputs.confirm_production.default,false);
   assert.equal(workflow.jobs.build.uses,'./.github/workflows/backend-deploy.yml');
+  assert.equal(workflow.jobs.deploy.needs,'build');
   assert.match(workflow.jobs.deploy.if,/refs\/heads\/main/); assert.match(workflow.jobs.deploy.if,/confirm_production == true/);
   assert.equal(workflow.jobs.deploy.environment,'Production');
 });

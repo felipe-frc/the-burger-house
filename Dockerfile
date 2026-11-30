@@ -4,6 +4,7 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0.404 AS build
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
 
+COPY ["global.json", "./"]
 COPY ["backend/BurgerHouse.Domain/BurgerHouse.Domain.csproj", "backend/BurgerHouse.Domain/"]
 COPY ["backend/BurgerHouse.Application/BurgerHouse.Application.csproj", "backend/BurgerHouse.Application/"]
 COPY ["backend/BurgerHouse.Infrastructure/BurgerHouse.Infrastructure.csproj", "backend/BurgerHouse.Infrastructure/"]
