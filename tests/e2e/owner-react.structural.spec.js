@@ -117,9 +117,9 @@ for(const [width,height] of [[820,360],[640,450]]) for(const dark of [false,true
   await page.setViewportSize({width,height});
   await page.addInitScript(dark=>localStorage.setItem('tbh-owner-theme',dark?'dark':'light'),dark);
   await fixture(page);await operationalRecords(page);
-  await page.goto('/admin/dashboard');await signIn(page);
+  await page.goto('/admin/dashboard');await signIn(page);await expect(page.locator('.owner-overview')).toBeVisible();
   for(const [route,label] of screens){
-   await page.goto('/admin/'+route);await expect(page.locator('main h1, main h2').first()).toBeVisible();
+   await page.goto('/admin/'+route);await expect(page.locator('main.owner-main h1, main.owner-main h2').first()).toBeVisible();
    await assertUsable(page,label+' low-height',evidence);
   }
   await page.getByRole('button',{name:'Abrir agenda',exact:true}).click();
