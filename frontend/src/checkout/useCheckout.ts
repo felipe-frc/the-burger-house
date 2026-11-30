@@ -329,7 +329,7 @@ export function useCheckout({ isOpen, cart, onUpdateCart, onOpen, initialMode, s
     const contact = publicWhatsAppNumber();
     if (!contact) return;
     const context = sessionRef.current;
-    if (!context || lock.current || !context.lines || !context.address) return;
+    if (!context || lock.current || !context.lines) return;
     const confirmed = await checkPayment();
     if (confirmed !== 'Approved' || context !== sessionRef.current) return;
     const money = (value: number) => formatBRL(value, english);
@@ -337,7 +337,8 @@ export function useCheckout({ isOpen, cart, onUpdateCart, onOpen, initialMode, s
       context.fulfillment === 'pickup' ? (english ? 'Pickup' : 'Retirada') : (english ? 'Delivery' : 'Entrega'),
       ...context.lines.map(line => `${line.quantity}x ${line.name} (${money(line.price)} ${english ? 'each' : 'un.'}) — ${money(line.price * line.quantity)}`),
       `Subtotal: ${money(context.subtotal)}`, `${english ? 'Delivery fee' : 'Taxa de entrega'}: ${money(context.deliveryFee)}`,
-      `Total: ${money(context.total)}`, `${english ? 'Address' : 'Endereço'}: ${context.address}`,
+      `Total: ${money(context.total)}`,
+      ...(context.address ? [`${english ? 'Address' : 'Endereço'}: ${context.address}`] : []),
       ...(context.observation ? [`${english ? 'Notes' : 'Observações'}: ${context.observation}`] : []) ].join('\n');
     const url = `https://api.whatsapp.com/send/?phone=${contact}&text=${encodeURIComponent(message)}`;
     const opened = window.open(url, '_blank');

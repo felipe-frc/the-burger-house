@@ -512,15 +512,19 @@ test("removes only purchased quantities when starting another order and preserve
 });
 
 
-test('back navigation precedes titles, preserves form and restores the active step after reload', async ({ page }) => {
+test('back navigation preserves the active form but reload restores only non-personal draft metadata', async ({ page }) => {
   await review(page);
   const back = page.getByRole('button', { name: /^Voltar à identificação$/i });
   expect((await back.boundingBox())!.y).toBeLessThan((await page.getByRole('heading', { name: /^Revise seu pedido$/i }).boundingBox())!.y);
   await expect(page.locator('.checkout-footer .checkout-back')).toHaveCount(0);
   await back.focus(); await page.keyboard.press('Enter');
   await expect(page.getByLabel(/^Nome completo/)).toHaveValue('Cliente Teste');
+  const storedDraft = await page.evaluate(() => JSON.parse(sessionStorage.getItem('burger-house-checkout-draft-v2:' + sessionStorage.getItem('burger-house-active-basket-v2')) ?? 'null'));
+  expect(Object.keys(storedDraft).sort()).toEqual(['fulfillment', 'step', 'updatedAt']);
   await page.reload();
-  await expect(page.getByLabel(/^Nome completo/)).toHaveValue('Cliente Teste');
+  await expect(page.getByLabel(/^Nome completo/)).toHaveValue('');
+  await expect(page.getByLabel(/^CPF/)).toHaveValue('');
+  await expect(page.getByRole('radio', { name: /^Retirada no local$/i })).toBeChecked();
   const bagBack = page.getByRole('button', { name: /^Voltar à sacola$/i });
   expect((await bagBack.boundingBox())!.y).toBeLessThan((await page.getByRole('heading', { name: /Como vamos preparar/i }).boundingBox())!.y);
   await page.screenshot({ path: test.info().outputPath('identification-back-at-top.png'), mask: [page.locator('#checkout-cpf'), page.locator('#checkout-email'), page.locator('#checkout-phone')] });

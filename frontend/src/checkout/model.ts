@@ -1,6 +1,6 @@
 // Reuse the existing storefront's contracts and pure services. No provider SDK or financial rules here.
 import { fetchCatalog, type CatalogProduct } from '../../../shared/storefront/features/catalog/catalog';
-import { loadCheckoutSession, saveCheckoutSession as savePaymentContext, clearCheckoutSession as clearPaymentContext } from '../../../shared/storefront/features/checkout/payment-session';
+import { loadCheckoutSession, saveCheckoutSession as savePaymentContext, clearCheckoutSession as clearPaymentContext, paymentRecoveryContext } from '../../../shared/storefront/features/checkout/payment-session';
 import { readBasket, persistBasket, currentBasketId, bindPendingBasket, CHECKOUT_TTL_MS, RECOVERY_KEY, RECEIPT_KEY, lineIdentity, startBasket, touchBasket, type StoredLine } from './cartStorage';
 import type { CheckoutSession, CheckoutForm } from '../../../shared/storefront/features/checkout/types';
 import { emptyCheckoutForm } from '../../../shared/storefront/features/checkout/types';
@@ -56,20 +56,38 @@ export function beginCartVisit() {
 }
 export const SUBMISSION_KEY = 'burger-house-drawer-submission-v1';
 const DRAFT_PREFIX = 'burger-house-checkout-draft-v2:';
-export function readCheckoutDraft(): { form: CheckoutForm; step: 'bag' | 'details' | 'review' } | null {
+type DraftStep = 'bag' | 'details' | 'review';
+let draftMemory: { id: string; form: CheckoutForm; step: DraftStep; updatedAt: number } | undefined;
+export function readCheckoutDraft(): { form: CheckoutForm; step: DraftStep } | null {
   try {
-    const value = JSON.parse(sessionStorage.getItem(DRAFT_PREFIX + readBasket().id) ?? 'null');
-    if (!value || !Number.isFinite(value.updatedAt) || Date.now() - value.updatedAt > 30 * 60000 || value.updatedAt > Date.now() ||
-        !['bag','details','review'].includes(value.step) ||
-        Object.keys(emptyCheckoutForm).some(key => typeof value.form?.[key] !== 'string' || value.form[key].length > 500) ||
-        !['delivery','pickup'].includes(value.form.fulfillment)) return null;
-    return value;
+    const id = readBasket().id;
+    // A draft containing personal details belongs to this document only.
+    if (draftMemory?.id === id && Date.now() - draftMemory.updatedAt <= 30 * 60000) return draftMemory;
+    const key = DRAFT_PREFIX + id;
+    const value = JSON.parse(sessionStorage.getItem(key) ?? 'null');
+    if (!value) return null;
+    // Remove any legacy draft, including its customer details, before restoring metadata.
+    sessionStorage.removeItem(key);
+    const fulfillment = value.fulfillment ?? value.form?.fulfillment;
+    if (!Number.isFinite(value.updatedAt) || Date.now() - value.updatedAt > 30 * 60000 || value.updatedAt > Date.now() ||
+        !['bag','details','review'].includes(value.step) || !['delivery','pickup'].includes(fulfillment)) return null;
+    const step = value.step === 'bag' ? 'bag' : 'details';
+    return { form: { ...emptyCheckoutForm, fulfillment }, step };
   } catch { return null; }
 }
-export function saveCheckoutDraft(form: CheckoutForm, step: 'bag' | 'details' | 'review') {
-  try { touchBasket(); sessionStorage.setItem(DRAFT_PREFIX + readBasket().id, JSON.stringify({ form, step, updatedAt: Date.now() })); } catch { /* Storage may be unavailable; existing in-memory/session fallbacks remain authoritative. */ }
+export function saveCheckoutDraft(form: CheckoutForm, step: DraftStep) {
+  try {
+    touchBasket();
+    const id = readBasket().id;
+    const updatedAt = Date.now();
+    draftMemory = { id, form: { ...form }, step, updatedAt };
+    sessionStorage.setItem(DRAFT_PREFIX + id, JSON.stringify({ fulfillment: form.fulfillment, step, updatedAt }));
+  } catch { /* The in-memory form remains usable. */ }
 }
-export function clearCheckoutDraft() { try { sessionStorage.removeItem(DRAFT_PREFIX + readBasket().id); } catch { /* Storage may be unavailable; existing in-memory/session fallbacks remain authoritative. */ } }
+export function clearCheckoutDraft() {
+  draftMemory = undefined;
+  try { sessionStorage.removeItem(DRAFT_PREFIX + readBasket().id); } catch { /* Storage may be unavailable. */ }
+}
 function menuProduct(id: string): BurgerItem | undefined {
   const burger = BURGERS.find(item => item.id === id);
   if (burger) return burger;
@@ -142,6 +160,11 @@ export function readSession(): DrawerSession | null {
     localStorage.removeItem(RECEIPT_KEY);
     const pending = JSON.parse(localStorage.getItem(RECOVERY_KEY) ?? 'null');
     if (pending && (pending.cartApplied === true || !Number.isFinite(Date.parse(pending.createdAt)) || Date.now() - Date.parse(pending.createdAt) > CHECKOUT_TTL_MS)) localStorage.removeItem(RECOVERY_KEY);
+    else if (pending) {
+      // Scrub legacy persisted customer details even when a tab session exists.
+      try { localStorage.setItem(RECOVERY_KEY, JSON.stringify(paymentRecoveryContext(pending))); }
+      catch { localStorage.removeItem(RECOVERY_KEY); }
+    }
   } catch { /* Storage may be unavailable; existing in-memory/session fallbacks remain authoritative. */ }
   let session = loadCheckoutSession() as DrawerSession | null;
   if (!session) {
@@ -185,7 +208,7 @@ export function saveCheckoutSession(session: DrawerSession) {
   }
   savePaymentContext(session);
   if (session.basketId) bindPendingBasket(session.basketId, session.createdAt);
-  try { localStorage.setItem(RECOVERY_KEY, JSON.stringify(session)); }
+  try { localStorage.setItem(RECOVERY_KEY, JSON.stringify(paymentRecoveryContext(session))); }
   catch { /* sessionStorage still retains the acknowledged order. */ }
 }
 export function clearCheckoutSession(orderId?: number) {

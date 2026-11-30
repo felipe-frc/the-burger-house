@@ -3,9 +3,32 @@ import { isAllowedCheckoutUrl } from "./api";
 
 const KEY = "burger-house-payment-v1";
 
-export function saveCheckoutSession(session: CheckoutSession) {
+// Explicit recovery projection: never serialize a caller-owned checkout form, address or order notes.
+type RecoveryContext = CheckoutSession & {
+  basketId?: string;
+  cartSnapshot?: { id: string; quantity: number; extras?: { id: string; name: string; price: number; quantity?: number }[]; customNotes?: string }[];
+  signature?: string;
+  lines?: { id: string; code: string; name: string; quantity: number; price: number }[];
+};
+export function paymentRecoveryContext(session: RecoveryContext): RecoveryContext {
+  return {
+    version: session.version, orderId: session.orderId, orderAccessToken: session.orderAccessToken,
+    paymentId: session.paymentId, checkoutUrl: session.checkoutUrl, cartApplied: session.cartApplied,
+    fulfillment: session.fulfillment, discount: session.discount, subtotal: session.subtotal,
+    deliveryFee: session.deliveryFee, total: session.total, createdAt: session.createdAt,
+    items: session.items.map(({ code, name, quantity }) => ({ code, name, quantity })),
+    basketId: session.basketId, signature: session.signature,
+    // Keep the existing basket variant identity for exactly-once cart settlement.
+    cartSnapshot: Array.isArray(session.cartSnapshot) ? session.cartSnapshot.map(({ id, quantity, extras, customNotes }) => ({
+      id, quantity, customNotes, extras: Array.isArray(extras) ? extras.map(({ id, name, price, quantity }) => ({ id, name, price, quantity })) : undefined,
+    })) : undefined,
+    lines: Array.isArray(session.lines) ? session.lines.map(({ id, code, name, quantity, price }) => ({ id, code, name, quantity, price })) : undefined,
+  };
+}
+
+export function saveCheckoutSession(session: RecoveryContext) {
   try {
-    window.sessionStorage.setItem(KEY, JSON.stringify(session));
+    window.sessionStorage.setItem(KEY, JSON.stringify(paymentRecoveryContext(session)));
   } catch {
     throw new Error(
       "Não foi possível salvar o retorno do pagamento. Habilite o armazenamento do navegador e tente novamente.",
@@ -46,7 +69,11 @@ export function loadCheckoutSession(): CheckoutSession | null {
     ) {
       return null;
     }
-    return value;
+    const safe = paymentRecoveryContext(value);
+    // Migrate existing records in place, stripping old address and personal fields.
+    const serialized = JSON.stringify(safe);
+    try { if (window.sessionStorage.getItem(KEY) !== serialized) window.sessionStorage.setItem(KEY, serialized); } catch { /* Storage may be unavailable. */ }
+    return safe;
   } catch {
     return null;
   }

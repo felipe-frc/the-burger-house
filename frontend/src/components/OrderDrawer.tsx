@@ -243,7 +243,7 @@ export function OrderDrawer({ isOpen, onClose, cart, onUpdateCart, initialMode =
             {flow.session.address && <p className="checkout-receipt-address"><MapPin aria-hidden="true" />{flow.session.address}</p>}
             {flow.session.observation && <p>{t('Observações', 'Notes')}: {flow.session.observation}</p>}
             {flow.session.paymentId > 0 && flow.status !== 'Approved' && <button type="button" className="checkout-secondary checkout-check-status" disabled={disabled} onClick={() => void flow.checkPayment()}><RefreshCw aria-hidden="true" />{t('CONSULTAR PAGAMENTO', 'CHECK PAYMENT')}</button>}
-            {flow.status === 'Approved' && flow.session.lines && flow.session.address && <button type="button" className="checkout-secondary checkout-check-status" disabled={disabled || !publicWhatsAppNumber()} onClick={() => void flow.whatsapp(english)}>{publicWhatsAppNumber() ? t('ENVIAR RESUMO PELO WHATSAPP', 'SHARE SUMMARY ON WHATSAPP') : t('CONTATO NÃO CONFIGURADO', 'CONTACT NOT CONFIGURED')}</button>}
+            {flow.status === 'Approved' && flow.session.lines && <button type="button" className="checkout-secondary checkout-check-status" disabled={disabled || !publicWhatsAppNumber()} onClick={() => void flow.whatsapp(english)}>{publicWhatsAppNumber() ? t('ENVIAR RESUMO PELO WHATSAPP', 'SHARE SUMMARY ON WHATSAPP') : t('CONTATO NÃO CONFIGURADO', 'CONTACT NOT CONFIGURED')}</button>}
           </>}
         </section>}
       </div>
