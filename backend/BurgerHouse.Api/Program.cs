@@ -306,7 +306,11 @@ builder.Services.AddSingleton<
     PagBankWebhookSignatureValidator>();
 
 builder.Services.AddSingleton<BurgerHouse.Api.Security.PublicOrderAccess>();
-builder.Services.AddControllersWithViews(options => options.Filters.Add<BurgerHouse.Api.Security.PublicOrderAccessFilter>());
+builder.Services.AddControllersWithViews(options =>
+{
+    options.Filters.Add<Microsoft.AspNetCore.Mvc.AutoValidateAntiforgeryTokenAttribute>();
+    options.Filters.Add<BurgerHouse.Api.Security.PublicOrderAccessFilter>();
+});
 
 builder.Services.AddOwnerAdministration(
     builder.Configuration,
