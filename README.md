@@ -22,6 +22,18 @@ Plataforma **full-stack de pedidos e gestão operacional para hamburgueria**, de
 
 ---
 
+## 🌐 Aplicação publicada
+
+Acesse a versão publicada do **The Burger House 2.0**:
+
+- [Vitrine oficial](https://theburgerhouse.vercel.app/)
+- [Cardápio digital](https://theburgerhouse.vercel.app/menu)
+- [Painel administrativo Owner](https://theburgerhouse.vercel.app/admin/)
+
+A aplicação utiliza React, ASP.NET Core e PostgreSQL, com infraestrutura distribuída entre **Vercel** e **Microsoft Azure**, operando em ambiente **PagBank Sandbox**.
+
+---
+
 ## 📌 Sobre o projeto
 
 O **The Burger House** simula uma operação completa de hamburgueria artesanal — da escolha do pedido na vitrine pública até a gestão em cozinha, expedição, entrega e conciliação financeira no painel administrativo.
