@@ -27,7 +27,7 @@ export function useCheckout({ isOpen, cart, onUpdateCart, onOpen, initialMode, s
   initialMode: 'takeaway' | 'delivery';
   storefrontCatalog: StorefrontCatalog;
 }) {
-  const draft = useRef(readCheckoutDraft()).current;
+  const [draft] = useState(readCheckoutDraft);
   const [step, setStep] = useState<Step>(draft?.step ?? 'bag');
   const [form, setForm] = useState<CheckoutForm>(draft?.form ?? { ...emptyCheckoutForm, fulfillment: initialMode === 'delivery' ? 'delivery' : 'pickup' });
   const [errors, setErrors] = useState<Partial<Record<keyof CheckoutForm, boolean>>>({});
@@ -128,8 +128,8 @@ export function useCheckout({ isOpen, cart, onUpdateCart, onOpen, initialMode, s
       }
       const confirmed = normalizePaymentStatus(payment.status);
       setStatus(confirmed);
-      if (confirmed === 'Approved') {
-        if (context.basketId && !context.cartApplied) {
+      if (confirmed === 'Approved' && !context.cartApplied) {
+        if (context.basketId) {
           await settleBasket(context.basketId, context.orderId, context.cartSnapshot ?? []);
           void trackDemoPurchase(context.orderId);
         }

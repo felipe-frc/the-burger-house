@@ -1,6 +1,6 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { CART_POINTER, CART_PREFIX, CART_IDLE_MS, CHECKOUT_TTL_MS, readBasket, startBasket, persistBasket, settleBasket, bindPendingBasket, type StoredLine } from './cartStorage';
+import { CART_POINTER, CART_PREFIX, CART_IDLE_MS, CHECKOUT_TTL_MS, readBasket, startBasket, persistBasket, settleBasket, bindPendingBasket, basketHasAppliedOrder, type StoredLine } from './cartStorage';
 class MemoryStorage {
   values = new Map<string,string>();
   getItem(key: string) { return this.values.get(key) ?? null; }
@@ -25,6 +25,24 @@ test('active basket persists across reads and ignores the unbounded legacy cart 
   session.removeItem(CART_POINTER);
   assert.deepEqual(readBasket().items,[]);
   assert.equal(JSON.parse(local.getItem(CART_PREFIX+id)!).items[0].quantity,2);
+});
+
+test('completion checks stay isolated and read-only after item expiry, including unavailable storage', async () => {
+  persistBasket([line(2)]);
+  const id = readBasket().id;
+  await settleBasket(id, 99, [line()]);
+  const key = CART_PREFIX + id;
+  const expired = JSON.stringify({ ...JSON.parse(local.getItem(key)!), updatedAt: Date.now() - CART_IDLE_MS - 1 });
+  local.setItem(key, expired);
+  assert.equal(basketHasAppliedOrder(id, 99), true);
+  assert.equal(basketHasAppliedOrder(id, 100), false);
+  assert.equal(basketHasAppliedOrder(crypto.randomUUID(), 99), false);
+  assert.equal(basketHasAppliedOrder('invalid', 99), false);
+  assert.equal(local.getItem(key), expired);
+  const get = local.getItem;
+  local.getItem = () => { throw new Error('Controlled unavailable storage'); };
+  try { assert.equal(basketHasAppliedOrder(id, 99), true); }
+  finally { local.getItem = get; }
 });
 test('idle expiry empties only this basket and preserves language preferences', () => {
   persistBasket([line()]); local.setItem('burgerShop:language','en-US');

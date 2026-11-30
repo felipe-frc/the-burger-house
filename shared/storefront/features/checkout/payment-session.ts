@@ -37,10 +37,14 @@ export function saveCheckoutSession(session: RecoveryContext) {
 }
 
 export function loadCheckoutSession(): CheckoutSession | null {
+  try { return parseCheckoutSession(window.sessionStorage.getItem(KEY)); }
+  catch { return null; }
+}
+
+// Parsing is pure: React initialization and repeated reads must not consume or rewrite state.
+export function parseCheckoutSession(raw: string | null): RecoveryContext | null {
   try {
-    const value = JSON.parse(
-      window.sessionStorage.getItem(KEY) ?? "null",
-    ) as CheckoutSession | null;
+    const value = JSON.parse(raw ?? "null") as CheckoutSession | null;
     if (
       !value ||
       (value.orderAccessToken !== undefined && (typeof value.orderAccessToken !== "string" || value.orderAccessToken.length > 2048)) ||
@@ -69,11 +73,7 @@ export function loadCheckoutSession(): CheckoutSession | null {
     ) {
       return null;
     }
-    const safe = paymentRecoveryContext(value);
-    // Migrate existing records in place, stripping old address and personal fields.
-    const serialized = JSON.stringify(safe);
-    try { if (window.sessionStorage.getItem(KEY) !== serialized) window.sessionStorage.setItem(KEY, serialized); } catch { /* Storage may be unavailable. */ }
-    return safe;
+    return paymentRecoveryContext(value);
   } catch {
     return null;
   }

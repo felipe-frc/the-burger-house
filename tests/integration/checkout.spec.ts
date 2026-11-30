@@ -524,6 +524,8 @@ test('back navigation preserves the active form but reload restores only non-per
   await page.reload();
   await expect(page.getByLabel(/^Nome completo/)).toHaveValue('');
   await expect(page.getByLabel(/^CPF/)).toHaveValue('');
+  await expect(page.getByLabel('Celular com DDD')).toHaveValue('');
+  await expect(page.getByRole('textbox', { name: /^E-mail$/i })).toHaveValue('');
   await expect(page.getByRole('radio', { name: /^Retirada no local$/i })).toBeChecked();
   const bagBack = page.getByRole('button', { name: /^Voltar à sacola$/i });
   expect((await bagBack.boundingBox())!.y).toBeLessThan((await page.getByRole('heading', { name: /Como vamos preparar/i }).boundingBox())!.y);
@@ -552,6 +554,7 @@ test('approved cart clears automatically across tabs, reloads and a fresh visit 
   await expect(page.getByRole('heading', { name: /^Pagamento pendente$/i })).toBeVisible();
   const restored = await context.newPage(); await restored.goto(ownerOrigin + '/menu?forceOpen=true');
   await expect(restored.getByRole('heading', { name: /^Pagamento pendente$/i })).toBeVisible();
+  const staleRecovery = await restored.evaluate(() => localStorage.getItem('burger-house-pending-checkout-v2'));
   expect(orders).toBe(1);
   paid = true; await page.bringToFront(); await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(page.getByRole('heading', { name: /^Pagamento aprovado$/i })).toBeVisible();
@@ -562,8 +565,25 @@ test('approved cart clears automatically across tabs, reloads and a fresh visit 
   expect(await independent.evaluate(() => sessionStorage.getItem('burger-house-active-basket-v2'))).toBe(otherId);
   await expect(page.getByRole('button', { name: /^Consultar pagamento$/i })).toHaveCount(0);
   await expect(page.getByText('Pagamento confirmado. Seu pedido foi recebido pela hamburgueria.')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('burger-house-pending-checkout-v2'))).toBeNull();
+  // Interleave a stale read from the sibling tab with the completed tab's cleanup.
+  // A read must never resurrect the acknowledged checkout or its access capability.
+  await restored.evaluate(stale => {
+    const get = Storage.prototype.getItem;
+    let once = true;
+    Storage.prototype.getItem = function (this: Storage, key: string) {
+      if (this === localStorage && key === 'burger-house-pending-checkout-v2' && once) { once = false; return stale; }
+      return get.call(this, key);
+    };
+    try {
+      window.dispatchEvent(new StorageEvent('storage', { key: 'burger-house-basket-v2:' + sessionStorage.getItem('burger-house-active-basket-v2') }));
+    } finally { Storage.prototype.getItem = get; }
+  }, staleRecovery);
+  expect(await page.evaluate(() => localStorage.getItem('burger-house-pending-checkout-v2'))).toBeNull();
   await page.screenshot({ path: test.info().outputPath('approved-cart-cleared.png') });
   await page.reload();
+  await expect(page.getByRole('button', { name: /Ver sacola de pedidos, 0 itens/ })).toBeVisible();
+  await expect(page.locator('.checkout-layer')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: /^Pagamento aprovado$/i })).toHaveCount(0);
   await expect.poll(() => activeCart(page)).toEqual([]);
   const fresh = await context.newPage(); await fresh.goto(ownerOrigin + '/menu');
@@ -581,6 +601,18 @@ test('approved cart clears automatically across tabs, reloads and a fresh visit 
   await page.getByRole('button', { name: /^Ir para pagamento$/i }).click();
   await expect.poll(() => orders).toBe(2);
   await independent.close(); await restored.close();
+});
+
+test('delivery draft reload preserves its step and fulfillment without retaining personal fields', async ({ page }) => {
+  await review(page, true);
+  const draft = await page.evaluate(() => sessionStorage.getItem('burger-house-checkout-draft-v2:' + sessionStorage.getItem('burger-house-active-basket-v2')));
+  expect(draft).not.toMatch(/Cliente Teste|Rua Teste|38400|52998224725|cliente@example/);
+  await page.reload();
+  await expect(page.getByLabel(/^Nome completo/)).toHaveValue('');
+  await expect(page.getByRole('radio', { name: /^Entrega$/i })).toBeChecked();
+  await expect(page.getByLabel(/^CEP\s*\*?$/i)).toHaveValue('');
+  await expect(page.getByLabel(/^Rua\s*\*?$/i)).toHaveValue('');
+  await expect(page.getByRole('button', { name: /^Voltar à sacola$/i })).toBeVisible();
 });
 
 test('abandoned basket expires selectively while language survives a restored browser session', async ({ page }) => {

@@ -1,7 +1,7 @@
 // Reuse the existing storefront's contracts and pure services. No provider SDK or financial rules here.
 import { fetchCatalog, type CatalogProduct } from '../../../shared/storefront/features/catalog/catalog';
-import { loadCheckoutSession, saveCheckoutSession as savePaymentContext, clearCheckoutSession as clearPaymentContext, paymentRecoveryContext } from '../../../shared/storefront/features/checkout/payment-session';
-import { readBasket, persistBasket, currentBasketId, bindPendingBasket, CHECKOUT_TTL_MS, RECOVERY_KEY, RECEIPT_KEY, lineIdentity, startBasket, touchBasket, type StoredLine } from './cartStorage';
+import { loadCheckoutSession, parseCheckoutSession, saveCheckoutSession as savePaymentContext, clearCheckoutSession as clearPaymentContext, paymentRecoveryContext } from '../../../shared/storefront/features/checkout/payment-session';
+import { readBasket, persistBasket, currentBasketId, bindPendingBasket, basketHasAppliedOrder, CHECKOUT_TTL_MS, RECOVERY_KEY, RECEIPT_KEY, lineIdentity, startBasket, touchBasket, type StoredLine } from './cartStorage';
 import type { CheckoutSession, CheckoutForm } from '../../../shared/storefront/features/checkout/types';
 import { emptyCheckoutForm } from '../../../shared/storefront/features/checkout/types';
 import type { CartItem as ApiCartItem } from '../../../shared/storefront/lib/cart-types';
@@ -44,6 +44,7 @@ let visitStarted = false;
 export function beginCartVisit() {
   if (visitStarted) return;
   visitStarted = true;
+  migrateCheckoutStorage();
   const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
   const checkout = readSession();
   if (!checkout) {
@@ -58,21 +59,24 @@ export const SUBMISSION_KEY = 'burger-house-drawer-submission-v1';
 const DRAFT_PREFIX = 'burger-house-checkout-draft-v2:';
 type DraftStep = 'bag' | 'details' | 'review';
 let draftMemory: { id: string; form: CheckoutForm; step: DraftStep; updatedAt: number } | undefined;
+function draftMetadata(value: { updatedAt?: number; step?: DraftStep; fulfillment?: string; form?: { fulfillment?: string } } | null) {
+  const fulfillment = value?.fulfillment ?? value?.form?.fulfillment;
+  if (!value || !Number.isFinite(value.updatedAt) || Date.now() - value.updatedAt! > 30 * 60000 || value.updatedAt! > Date.now() ||
+      !['bag','details','review'].includes(value.step ?? '') || !['delivery','pickup'].includes(fulfillment ?? '')) return null;
+  return { fulfillment: fulfillment as 'delivery' | 'pickup', step: value.step!, updatedAt: value.updatedAt! };
+}
 export function readCheckoutDraft(): { form: CheckoutForm; step: DraftStep } | null {
   try {
-    const id = readBasket().id;
+    const id = currentBasketId();
+    if (!id) return null;
     // A draft containing personal details belongs to this document only.
-    if (draftMemory?.id === id && Date.now() - draftMemory.updatedAt <= 30 * 60000) return draftMemory;
-    const key = DRAFT_PREFIX + id;
-    const value = JSON.parse(sessionStorage.getItem(key) ?? 'null');
+    if (draftMemory?.id === id && Date.now() >= draftMemory.updatedAt && Date.now() - draftMemory.updatedAt <= 30 * 60000) {
+      return { form: { ...draftMemory.form }, step: draftMemory.step };
+    }
+    const value = draftMetadata(JSON.parse(sessionStorage.getItem(DRAFT_PREFIX + id) ?? 'null'));
     if (!value) return null;
-    // Remove any legacy draft, including its customer details, before restoring metadata.
-    sessionStorage.removeItem(key);
-    const fulfillment = value.fulfillment ?? value.form?.fulfillment;
-    if (!Number.isFinite(value.updatedAt) || Date.now() - value.updatedAt > 30 * 60000 || value.updatedAt > Date.now() ||
-        !['bag','details','review'].includes(value.step) || !['delivery','pickup'].includes(fulfillment)) return null;
     const step = value.step === 'bag' ? 'bag' : 'details';
-    return { form: { ...emptyCheckoutForm, fulfillment }, step };
+    return { form: { ...emptyCheckoutForm, fulfillment: value.fulfillment }, step };
   } catch { return null; }
 }
 export function saveCheckoutDraft(form: CheckoutForm, step: DraftStep) {
@@ -86,7 +90,7 @@ export function saveCheckoutDraft(form: CheckoutForm, step: DraftStep) {
 }
 export function clearCheckoutDraft() {
   draftMemory = undefined;
-  try { sessionStorage.removeItem(DRAFT_PREFIX + readBasket().id); } catch { /* Storage may be unavailable. */ }
+  try { const id = currentBasketId(); if (id) sessionStorage.removeItem(DRAFT_PREFIX + id); } catch { /* Storage may be unavailable. */ }
 }
 function menuProduct(id: string): BurgerItem | undefined {
   const burger = BURGERS.find(item => item.id === id);
@@ -154,36 +158,12 @@ export type DrawerSession = CheckoutSession & {
   address?: string;
   observation?: string;
 };
-export function readSession(): DrawerSession | null {
-  try {
-    // Never leave order access tokens or receipts persisted across browser restarts in localStorage.
-    localStorage.removeItem(RECEIPT_KEY);
-    const pending = JSON.parse(localStorage.getItem(RECOVERY_KEY) ?? 'null');
-    if (pending && (pending.cartApplied === true || !Number.isFinite(Date.parse(pending.createdAt)) || Date.now() - Date.parse(pending.createdAt) > CHECKOUT_TTL_MS)) localStorage.removeItem(RECOVERY_KEY);
-    else if (pending) {
-      // Scrub legacy persisted customer details even when a tab session exists.
-      try { localStorage.setItem(RECOVERY_KEY, JSON.stringify(paymentRecoveryContext(pending))); }
-      catch { localStorage.removeItem(RECOVERY_KEY); }
-    }
-  } catch { /* Storage may be unavailable; existing in-memory/session fallbacks remain authoritative. */ }
-  let session = loadCheckoutSession() as DrawerSession | null;
-  if (!session) {
-    try {
-      const recovered = JSON.parse(localStorage.getItem(RECOVERY_KEY) ?? 'null') as DrawerSession | null;
-      if (recovered && !recovered.cartApplied && (!currentBasketId() || currentBasketId() === recovered.basketId)) {
-        savePaymentContext(recovered); session = loadCheckoutSession() as DrawerSession | null;
-      }
-    } catch { /* Storage may be unavailable; existing in-memory/session fallbacks remain authoritative. */ }
-  }
+function drawerSession(raw: string | null): DrawerSession | null {
+  const session = parseCheckoutSession(raw) as DrawerSession | null;
   if (!session) return null;
-  if (session.cartApplied) {
-    clearCheckoutSession(session.orderId);
-    return null;
-  }
+  if (session.cartApplied) return null;
   const createdAt = Date.parse(session.createdAt);
-  if (!Number.isFinite(createdAt) || createdAt > Date.now() || Date.now() - createdAt > CHECKOUT_TTL_MS) {
-    clearCheckoutSession(session.orderId); return null;
-  }
+  if (!Number.isFinite(createdAt) || createdAt > Date.now() || Date.now() - createdAt > CHECKOUT_TTL_MS) return null;
   if (session.lines && (!Array.isArray(session.lines) || session.lines.some(line =>
     !line || typeof line.id !== 'string' || typeof line.code !== 'string' || typeof line.name !== 'string' ||
     !Number.isInteger(line.quantity) || line.quantity < 1 || line.quantity > 99 || !Number.isFinite(line.price) || line.price < 0))) return null;
@@ -193,7 +173,47 @@ export function readSession(): DrawerSession | null {
   if (session.cartSnapshot !== undefined && (!Array.isArray(session.cartSnapshot) || session.cartSnapshot.some(line =>
     !line || typeof line.id !== 'string' || !Number.isInteger(line.quantity) || line.quantity < 1 || line.quantity > 99 ||
     line.extras !== undefined && (!Array.isArray(line.extras) || line.extras.some(extra => !extra || typeof extra.id !== 'string'))))) return null;
+  // Settlement is shared across tabs. A stale tab session cannot reopen a completed purchase.
+  if (session.basketId && basketHasAppliedOrder(session.basketId, session.orderId)) return null;
   return session;
+}
+export function readSession(): DrawerSession | null {
+  try {
+    const saved = drawerSession(sessionStorage.getItem('burger-house-payment-v1'));
+    if (saved) return saved;
+    const recovered = drawerSession(localStorage.getItem(RECOVERY_KEY));
+    return recovered && (!currentBasketId() || currentBasketId() === recovered.basketId) ? recovered : null;
+  } catch { return null; }
+}
+
+// Explicit startup housekeeping, before React renders. Readers only project validated data.
+export function migrateCheckoutStorage() {
+  try { localStorage.removeItem(RECEIPT_KEY); } catch { /* Legacy receipts are not used. */ }
+  for (const [name, key] of [['sessionStorage', 'burger-house-payment-v1'], ['localStorage', RECOVERY_KEY]] as const) {
+    try {
+      const storage = window[name];
+      const raw = storage.getItem(key);
+      if (raw === null) continue;
+      const safe = drawerSession(raw);
+      if (!safe) storage.removeItem(key);
+      else {
+        const next = JSON.stringify(paymentRecoveryContext(safe));
+        if (next !== raw && storage.getItem(key) === raw) storage.setItem(key, next);
+      }
+    } catch { /* Unavailable storage cannot block the in-memory checkout. */ }
+  }
+  try {
+    const keys = Array.from({ length: sessionStorage.length }, (_, i) => sessionStorage.key(i))
+      .filter((key): key is string => !!key?.startsWith(DRAFT_PREFIX));
+    for (const key of keys) {
+      try {
+        const raw = sessionStorage.getItem(key);
+        const safe = draftMetadata(JSON.parse(raw ?? 'null'));
+        if (!safe) sessionStorage.removeItem(key);
+        else if (JSON.stringify(safe) !== raw) sessionStorage.setItem(key, JSON.stringify(safe));
+      } catch { sessionStorage.removeItem(key); }
+    }
+  } catch { /* Storage may be disabled. */ }
 }
 export function clearPendingRecovery(orderId?: number) {
   try {

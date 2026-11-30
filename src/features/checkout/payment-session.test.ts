@@ -21,13 +21,13 @@ describe("payment recovery storage", () => {
     saveCheckoutSession(session);
     expect(loadCheckoutSession()).toEqual(session);
   });
-  it("never persists extra customer data and scrubs legacy records", () => {
+  it("never persists extra customer data and projects legacy records without mutating them on read", () => {
     const withDetails = { ...session, address: "Rua Sintética, 10", zipCode: "00000-000", observation: "private fixture", customerName: "Synthetic Customer", items: [{ ...session.items[0], zipCode: "00000-000" }] };
     saveCheckoutSession(withDetails);
     expect(JSON.parse(sessionStorage.getItem("burger-house-payment-v1")!)).toEqual(session);
     sessionStorage.setItem("burger-house-payment-v1", JSON.stringify(withDetails));
     expect(loadCheckoutSession()).toEqual(session);
-    expect(JSON.parse(sessionStorage.getItem("burger-house-payment-v1")!)).toEqual(session);
+    expect(JSON.parse(sessionStorage.getItem("burger-house-payment-v1")!)).toEqual(withDetails);
   });
   it.each([
     { paymentId: -1 },
