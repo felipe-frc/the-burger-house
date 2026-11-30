@@ -5,7 +5,7 @@ appsettings do ambiente, User Secrets em Development e variáveis de ambiente
 (estas prevalecem). A variável `PagBank__RedirectUrl` pode ser definida apenas no
 processo de desenvolvimento, sem alterar a configuração de produção.
 
-A produção permanece com `https://burger-shop-aiib.vercel.app/`.
+A produção permanece com `https://theburgerhouse.vercel.app/`.
 O serviço atual exige HTTPS público e rejeita loopback **também em Development**.
 Portanto `http://localhost:5173/` é bloqueado pela aplicação antes do POST ao
 PagBank; não foi comprovada nesta etapa uma rejeição remota desse endereço.
