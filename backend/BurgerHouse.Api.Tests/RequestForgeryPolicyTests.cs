@@ -130,7 +130,7 @@ public sealed class RequestForgeryPolicyTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Unauthorized, unsignedWebhook.StatusCode);
 
         // 5. Privacy request requires X-Order-Access bound to OrderId (404 without it)
-        using var privacyPayload = new StringContent("{\"orderId\":1,\"type\":\"Access\",\"details\":\"test\"}", Encoding.UTF8, "application/json");
+        using var privacyPayload = new StringContent("{\"id\":\"98a94be4-7516-48b2-9173-83455dd68ab3\",\"orderId\":1,\"kind\":\"access\",\"correction\":null}", Encoding.UTF8, "application/json");
         var privacyWithoutToken = await client.PostAsync("/api/privacy/requests", privacyPayload);
         Assert.Equal(HttpStatusCode.NotFound, privacyWithoutToken.StatusCode);
 
