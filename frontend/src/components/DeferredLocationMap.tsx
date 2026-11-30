@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useConsent } from '../privacy/useConsent';
-import { openPrivacyPreferences } from '../privacy/PrivacyPreferences';
+import { openPrivacyPreferences } from '../privacy/preferencesEvents';
 
 const LocationMap = lazy(() => import('./LocationMap'));
 

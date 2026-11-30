@@ -7,8 +7,9 @@
     "dev": "vite --port=3001 --host=127.0.0.1",
     "build": "vite build",
     "preview": "vite preview",
-    "lint": "tsc --noEmit",
-    "test": "node --import tsx --test src/utils/menu.test.ts src/utils/locationMap.test.ts src/components/burger-menu/ingredients.test.ts src/checkout/cartStorage.test.ts src/data/nutrition.test.ts src/privacy/consent.test.ts src/privacy/analytics.test.ts"
+    "lint": "node ../node_modules/eslint/bin/eslint.js --config ../eslint.config.js src --max-warnings 0",
+    "test": "node --import tsx --test src/utils/menu.test.ts src/utils/locationMap.test.ts src/components/burger-menu/ingredients.test.ts src/checkout/cartStorage.test.ts src/data/nutrition.test.ts src/privacy/consent.test.ts src/privacy/analytics.test.ts",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",

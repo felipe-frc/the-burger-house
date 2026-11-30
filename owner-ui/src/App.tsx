@@ -137,6 +137,8 @@ export default function App() {
   const requestedStatus = currentModule === 'orders' ? filterStatus : '';
   const activeOnly = currentModule === 'orders' && orderFilter === 'active';
   const [loadedQueueKey, setLoadedQueueKey] = useState('');
+  const loadedQueueKeyRef = useRef(loadedQueueKey);
+  loadedQueueKeyRef.current = loadedQueueKey;
   const queueKey = [currentModule, requestedStatus, activeOnly, search, orderPage, queueSupportsFilters, channel].join('|');
   useEffect(() => {
     setLimitsReady(false);
@@ -213,7 +215,7 @@ export default function App() {
     const controller = new AbortController();
     const signal = controller.signal;
     queueRequestActive.current = true;
-    if (queueKey !== loadedQueueKey) { setLoadingData(true); setDataError(''); }
+    if (queueKey !== loadedQueueKeyRef.current) { setLoadingData(true); setDataError(''); }
     loadModuleOrders({ currentModule, queueSupportsFilters, channel, activeOnly, requestedStatus, search, orderPage }, signal).then(result => {
       if (signal.aborted) return;
       const commit = () => {

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ArrowRight, BadgeDollarSign, CreditCard, Download, QrCode, Receipt, Undo2, Wallet } from 'lucide-react';
 import { FinancePeriodFilter } from '../components/common/FinancePeriodFilter';
-import { auditActionLabel, auditEntityLabel } from '../components/layout/AuditTrailModal';
+import { auditActionLabel, auditEntityLabel } from '../services/ownerAuditLabels';
 import { useOwnerCategoryRevenue, useOwnerFinance, useOwnerFinanceAudit } from '../services/useOwnerFinance';
 import { CategoryRevenueReconciliation } from '../components/dashboard/CategoryRevenueReconciliation';
 import { PaymentMethodBreakdown } from '../components/dashboard/PaymentMethodBreakdown';

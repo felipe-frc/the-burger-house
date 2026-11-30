@@ -125,7 +125,7 @@ function useCurrentWeather() {
               : null,
           });
         }
-      } catch (error) {
+      } catch {
         if (
           !active ||
           currentController.signal.aborted

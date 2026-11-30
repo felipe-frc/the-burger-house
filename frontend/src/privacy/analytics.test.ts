@@ -29,7 +29,9 @@ test('analytics is off until explicit configuration and consent; payloads exclud
   trackDemoEvent('add_to_cart');
   await Promise.all([trackDemoPurchase(42), trackDemoPurchase(42)]);
   const host = window as unknown as Window & { dataLayer: IArguments[] };
-  let events = host.dataLayer.map(value => Array.from(value)).filter(value => value[0] === 'event');
+  assert.ok(host.dataLayer.length > 0);
+  assert.ok(host.dataLayer.every(value => Object.prototype.toString.call(value) === '[object Arguments]'));
+  const events = host.dataLayer.map(value => Array.from(value)).filter(value => value[0] === 'event');
   assert.equal(events.filter(value => value[1] === 'demo_purchase').length, 1);
   assert.equal(events.filter(value => value[1] === 'purchase').length, 0);
   const payload = JSON.stringify(events);

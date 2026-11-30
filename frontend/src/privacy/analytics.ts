@@ -52,6 +52,9 @@ export function startAnalytics(configuration: { enabled: unknown; measurementId:
     if (enabled) return;
     enabled = true; flags[`ga-disable-${id}`] = false;
     host.dataLayer = [];
+    // Google documents an Arguments envelope; an Array changes the provider protocol.
+    // https://developers.google.com/tag-platform/gtagjs
+    // eslint-disable-next-line prefer-rest-params -- Preserve the provider's documented command envelope.
     host.gtag = function () { host.dataLayer!.push(arguments); };
     host.gtag('consent', 'default', { analytics_storage: 'granted', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' });
     host.gtag('js', new Date());

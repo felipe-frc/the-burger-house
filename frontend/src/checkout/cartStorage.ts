@@ -75,7 +75,7 @@ export async function settleBasket(id: string, orderId: number, purchased: Store
     });
     write({ ...value, items, pendingUntil: undefined, updatedAt: Date.now(), appliedOrders: [...value.appliedOrders, orderId] }, true);
     // Migration key only: new baskets never rehydrate this unbounded legacy storage.
-    try { localStorage.removeItem('burger-house-drawer-cart-v1'); } catch { }
+    try { localStorage.removeItem('burger-house-drawer-cart-v1'); } catch { /* Storage may be unavailable; existing in-memory/session fallbacks remain authoritative. */ }
     notify();
   };
   if (navigator.locks) await navigator.locks.request('burger-house-basket:' + id, settle);

@@ -7,7 +7,7 @@ type Proof = { orderId: number; orderAccessToken: string };
 type Protocol = { id: string; state: string; decision: string | null };
 function currentProof(): Proof | null {
   try {
-    try { localStorage.removeItem(RECEIPT_KEY); } catch { }
+    try { localStorage.removeItem(RECEIPT_KEY); } catch { /* Storage may be unavailable; existing in-memory/session fallbacks remain authoritative. */ }
     const pending = readSession();
     const stored = JSON.parse(sessionStorage.getItem(RECEIPT_KEY) ?? 'null');
     const receipt = stored?.receipt ?? stored;

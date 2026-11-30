@@ -48,7 +48,7 @@ export function beginCartVisit() {
   const checkout = readSession();
   if (!checkout) {
     // Unbound v1 data has no expiry or purchase identity and must not survive the migration.
-    try { localStorage.removeItem(CART_KEY); } catch { }
+    try { localStorage.removeItem(CART_KEY); } catch { /* Storage may be unavailable; existing in-memory/session fallbacks remain authoritative. */ }
   }
   // Reload and history traversal belong to the active visit. A new document navigation is independent,
   // even when a browser restores sessionStorage after being closed. A pending checkout is an exception.
@@ -67,9 +67,9 @@ export function readCheckoutDraft(): { form: CheckoutForm; step: 'bag' | 'detail
   } catch { return null; }
 }
 export function saveCheckoutDraft(form: CheckoutForm, step: 'bag' | 'details' | 'review') {
-  try { touchBasket(); sessionStorage.setItem(DRAFT_PREFIX + readBasket().id, JSON.stringify({ form, step, updatedAt: Date.now() })); } catch { }
+  try { touchBasket(); sessionStorage.setItem(DRAFT_PREFIX + readBasket().id, JSON.stringify({ form, step, updatedAt: Date.now() })); } catch { /* Storage may be unavailable; existing in-memory/session fallbacks remain authoritative. */ }
 }
-export function clearCheckoutDraft() { try { sessionStorage.removeItem(DRAFT_PREFIX + readBasket().id); } catch { } }
+export function clearCheckoutDraft() { try { sessionStorage.removeItem(DRAFT_PREFIX + readBasket().id); } catch { /* Storage may be unavailable; existing in-memory/session fallbacks remain authoritative. */ } }
 function menuProduct(id: string): BurgerItem | undefined {
   const burger = BURGERS.find(item => item.id === id);
   if (burger) return burger;
@@ -142,7 +142,7 @@ export function readSession(): DrawerSession | null {
     localStorage.removeItem(RECEIPT_KEY);
     const pending = JSON.parse(localStorage.getItem(RECOVERY_KEY) ?? 'null');
     if (pending && (pending.cartApplied === true || !Number.isFinite(Date.parse(pending.createdAt)) || Date.now() - Date.parse(pending.createdAt) > CHECKOUT_TTL_MS)) localStorage.removeItem(RECOVERY_KEY);
-  } catch { }
+  } catch { /* Storage may be unavailable; existing in-memory/session fallbacks remain authoritative. */ }
   let session = loadCheckoutSession() as DrawerSession | null;
   if (!session) {
     try {
@@ -150,7 +150,7 @@ export function readSession(): DrawerSession | null {
       if (recovered && !recovered.cartApplied && (!currentBasketId() || currentBasketId() === recovered.basketId)) {
         savePaymentContext(recovered); session = loadCheckoutSession() as DrawerSession | null;
       }
-    } catch { }
+    } catch { /* Storage may be unavailable; existing in-memory/session fallbacks remain authoritative. */ }
   }
   if (!session) return null;
   if (session.cartApplied) {
@@ -176,7 +176,7 @@ export function clearPendingRecovery(orderId?: number) {
   try {
     const recovered = JSON.parse(localStorage.getItem(RECOVERY_KEY) ?? 'null');
     if (recovered && (orderId === undefined || recovered.orderId === orderId)) localStorage.removeItem(RECOVERY_KEY);
-  } catch { }
+  } catch { /* Storage may be unavailable; existing in-memory/session fallbacks remain authoritative. */ }
 }
 export function saveCheckoutSession(session: DrawerSession) {
   if (session.cartApplied) {
@@ -194,7 +194,7 @@ export function clearCheckoutSession(orderId?: number) {
   clearPendingRecovery(orderId ?? context?.orderId);
 }
 export function archivePaidReceipt(session: DrawerSession) {
-  try { localStorage.removeItem(RECEIPT_KEY); } catch { }
+  try { localStorage.removeItem(RECEIPT_KEY); } catch { /* Storage may be unavailable; existing in-memory/session fallbacks remain authoritative. */ }
   try {
     if (typeof session.orderAccessToken === 'string' && session.orderAccessToken) {
       // Restrict the authorized receipt proof to the active tab session and minimal lookup credentials.
@@ -205,11 +205,11 @@ export function archivePaidReceipt(session: DrawerSession) {
       }));
     }
     clearPendingRecovery(session.orderId);
-  } catch { }
+  } catch { /* Storage may be unavailable; existing in-memory/session fallbacks remain authoritative. */ }
 }
 export function clearArchivedReceipt() {
-  try { sessionStorage.removeItem(RECEIPT_KEY); } catch { }
-  try { localStorage.removeItem(RECEIPT_KEY); } catch { }
+  try { sessionStorage.removeItem(RECEIPT_KEY); } catch { /* Storage may be unavailable; existing in-memory/session fallbacks remain authoritative. */ }
+  try { localStorage.removeItem(RECEIPT_KEY); } catch { /* Storage may be unavailable; existing in-memory/session fallbacks remain authoritative. */ }
 }
 const RETURN_PARAMETERS = ['status', 'payment_id', 'order_id', 'checkout_id', 'reference_id'] as const;
 export function hasReturnParameters() {
