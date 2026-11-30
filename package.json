@@ -20,7 +20,7 @@
     "verify:build": "node scripts/verify-built-output.mjs",
     "verify:hosted": "node scripts/verify-hosted-preview.mjs",
     "test:admin": "npm --prefix owner-ui test && vitest run --config vitest.legacy.config.ts tests/product-classification.test.js tests/pagbank-checkout.test.js tests/payment-status-api.test.js",
-    "test:legacy": "vitest run --config vitest.legacy.config.ts",
+    "test:legacy": "node scripts/quality/test-legacy.mjs",
     "catalog:missing": "node scripts/admin/register-missing-products.mjs",
     "test:frontend": "npm --prefix frontend test",
     "build:owner": "npm --prefix owner-ui run build",
