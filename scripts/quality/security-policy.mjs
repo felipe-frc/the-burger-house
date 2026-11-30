@@ -1,6 +1,37 @@
 const severities = new Set(['low', 'moderate', 'medium', 'high', 'critical']);
 const blocked = severity => ['high', 'critical'].includes(severity.toLowerCase());
 
+function resolveSarifRule(run, item) {
+  const driverRules = Array.isArray(run.tool?.driver?.rules) ? run.tool.driver.rules : [];
+  const extensions = Array.isArray(run.tool?.extensions) ? run.tool.extensions : [];
+  const targetId = item.rule?.id ?? item.ruleId;
+  const componentRef = item.rule?.toolComponent;
+  if (componentRef && typeof componentRef === 'object') {
+    const component = Number.isInteger(componentRef.index)
+      ? extensions[componentRef.index]
+      : componentRef.name === run.tool?.driver?.name
+        ? run.tool.driver
+        : extensions.find(ext => ext?.name === componentRef.name);
+    const rules = Array.isArray(component?.rules) ? component.rules : [];
+    const byIndex = Number.isInteger(item.rule?.index) ? rules[item.rule.index] : undefined;
+    if (byIndex && (!targetId || byIndex.id === targetId)) return byIndex;
+    const byId = targetId ? rules.find(rule => rule?.id === targetId) : undefined;
+    if (byId) return byId;
+  }
+  if (Number.isInteger(item.ruleIndex) && driverRules[item.ruleIndex] && (!targetId || driverRules[item.ruleIndex].id === targetId)) {
+    return driverRules[item.ruleIndex];
+  }
+  if (targetId) {
+    const driverMatch = driverRules.find(rule => rule?.id === targetId);
+    if (driverMatch) return driverMatch;
+    for (const ext of extensions) {
+      const extMatch = Array.isArray(ext?.rules) ? ext.rules.find(rule => rule?.id === targetId) : undefined;
+      if (extMatch) return extMatch;
+    }
+  }
+  return undefined;
+}
+
 export function checkSecurity(kind, report) {
   if (!report || typeof report !== 'object') throw new Error('Invalid scanner report.');
   const findings = [];
@@ -24,11 +55,11 @@ export function checkSecurity(kind, report) {
     for (const run of report.runs) {
       if (!run.tool?.driver?.name || !Array.isArray(run.tool.driver.rules) || !Array.isArray(run.results) || run.invocations?.some(invocation => invocation.executionSuccessful === false || invocation.toolExecutionNotifications?.some(note => note.level === 'error'))) throw new Error('Static analyzer failed.');
       for (const item of run.results) {
-        const rule = run.tool?.driver?.rules?.find(rule => rule.id === item.ruleId) ?? run.tool?.driver?.rules?.[item.ruleIndex];
+        const rule = resolveSarifRule(run, item);
         if (!rule) throw new Error('SARIF result has no rule metadata.');
         const rawScore = rule.properties?.['security-severity'];
         const score = rawScore === null || rawScore === '' ? NaN : Number(rawScore);
-        if (Number.isFinite(score) && score >= 7) findings.push(item.ruleId);
+        if (Number.isFinite(score) && score >= 7) findings.push(item.ruleId ?? item.rule?.id ?? rule.id);
         else if (rule?.properties?.tags?.includes('security') && !Number.isFinite(score)) throw new Error('Security result has no severity.');
       }
     }

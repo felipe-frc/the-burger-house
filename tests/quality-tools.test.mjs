@@ -23,6 +23,46 @@ test('SARIF gate rejects high security results and unsuccessful analyzers', () =
   assert.equal(checkSecurity('sarif', { version: '2.1.0', runs: [run] }).blockingFindings, 0);
   assert.throws(() => checkSecurity('sarif', { version: '2.1.0', runs: [{ ...run, results: [{ ruleId: 'synthetic-rule' }] }] }), /block approval/);
   assert.throws(() => checkSecurity('sarif', { version: '2.1.0', runs: [{ ...run, invocations: [{ executionSuccessful: false }] }] }));
+  assert.throws(() => checkSecurity('sarif', { version: '2.1.0', runs: [{ ...run, results: [{ ruleId: 'unknown-rule' }] }] }), /no rule metadata/);
+});
+test('SARIF gate resolves CodeQL extension rules via toolComponent, ruleIndex and ruleId', () => {
+  const baseRun = {
+    tool: {
+      driver: { name: 'CodeQL', rules: [] },
+      extensions: [
+        { name: 'codeql-action/pr-diff-range', rules: [] },
+        {
+          name: 'codeql/javascript-queries',
+          rules: [
+            { id: 'js/medium-finding', properties: { tags: ['security'], 'security-severity': '5.3' } },
+            { id: 'js/high-finding', properties: { tags: ['security'], 'security-severity': '7.8' } },
+            { id: 'js/unscored-security', properties: { tags: ['security'] } },
+          ],
+        },
+      ],
+    },
+    results: [],
+  };
+  assert.equal(checkSecurity('sarif', {
+    version: '2.1.0',
+    runs: [{ ...baseRun, results: [{ ruleId: 'js/medium-finding', rule: { id: 'js/medium-finding', index: 0, toolComponent: { index: 1 } } }] }],
+  }).blockingFindings, 0);
+  assert.throws(() => checkSecurity('sarif', {
+    version: '2.1.0',
+    runs: [{ ...baseRun, results: [{ ruleId: 'js/high-finding', rule: { id: 'js/high-finding', index: 1, toolComponent: { index: 1 } } }] }],
+  }), /block approval/);
+  assert.throws(() => checkSecurity('sarif', {
+    version: '2.1.0',
+    runs: [{ ...baseRun, results: [{ ruleId: 'js/high-finding' }] }],
+  }), /block approval/);
+  assert.throws(() => checkSecurity('sarif', {
+    version: '2.1.0',
+    runs: [{ ...baseRun, results: [{ ruleId: 'js/unscored-security', rule: { id: 'js/unscored-security', index: 2, toolComponent: { index: 1 } } }] }],
+  }), /no severity/);
+  assert.throws(() => checkSecurity('sarif', {
+    version: '2.1.0',
+    runs: [{ ...baseRun, results: [{ ruleId: 'js/missing-rule', rule: { id: 'js/missing-rule', index: 99, toolComponent: { index: 1 } } }] }],
+  }), /no rule metadata/);
 });
 test('browser gate rejects zero collection, errors and unexpected failures', () => {
   for (const report of [{}, { suites: [], errors: [], stats: {} }, { suites: [], errors: ['synthetic error'], stats: {} }, { suites: [], errors: [], stats: { unexpected: 1 } }]) assert.throws(() => validateBrowserReport(report, 'integration'));
