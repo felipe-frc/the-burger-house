@@ -9,6 +9,13 @@ export default defineConfig({
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.{test,spec}.{ts,tsx}"],
+    coverage: {
+      provider: "v8",
+      include: ["shared/storefront/**/*.ts"],
+      exclude: ["**/*.test.ts", "**/types.ts", "**/cart-types.ts"],
+      reporter: ["text", "json-summary", "lcov"],
+      reportsDirectory: "coverage/contracts",
+    },
   },
   resolve: {
     alias: { "@": path.resolve(__dirname, "./src") },

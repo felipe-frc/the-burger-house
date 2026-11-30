@@ -64,7 +64,9 @@ async function addPraiano(page: Page) {
 }
 
 async function review(page: Page, delivery = false) {
-  await page.goto("/menu?forceOpen=true");
+  // Readiness is the hydrated menu control below, not the load event of every
+  // decorative media resource. This avoids waiting on unrelated media on mobile.
+  await page.goto("/menu?forceOpen=true", { waitUntil: "domcontentloaded" });
   await addPraiano(page);
   await page.getByRole("button", { name: /^Continuar$/i }).click();
   await page.getByRole("radio", { name: delivery ? /^Entrega$/i : /^Retirada no local$/i }).check();

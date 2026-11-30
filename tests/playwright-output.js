@@ -7,9 +7,8 @@ export function playwrightOutput(suite) {
   // Workers reload the config. Share the runner's directory within this invocation.
   const key = `TBH_PLAYWRIGHT_${suite.toUpperCase()}_RUN`;
   mkdirSync(root, { recursive: true });
-  const run = process.env.TEST_WORKER_INDEX !== undefined && process.env[key]
-    ? process.env[key]
-    : mkdtempSync(join(root, `${suite}-`));
+  const run = process.env[key] || mkdtempSync(join(root, `${suite}-`));
+  mkdirSync(run, { recursive: true });
   process.env[key] = run;
   return {
     outputDir: join(run, "artifacts"),

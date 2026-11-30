@@ -2,9 +2,12 @@ import { expect } from '@playwright/test';
 export async function assertUsable(page,label,evidence) {
   if(page.viewportSize().width===1440) await page.waitForLoadState('networkidle');
   await page.mouse.move(0,0);
-  await page.evaluate(async()=>{
-    const finite=document.getAnimations().filter(animation=>animation.effect?.getComputedTiming().iterations!==Infinity);
-    await Promise.all(finite.map(animation=>animation.finished.catch(()=>{})));
+  await page.evaluate(()=>{
+    // Geometry checks measure the settled layout, including paused animations.
+    // Waiting for animation.finished can hang forever for a paused animation.
+    for(const animation of document.getAnimations()) {
+      if(Number.isFinite(animation.effect?.getComputedTiming().endTime) && animation.playbackRate!==0) animation.finish();
+    }
   });
   const measured=await page.evaluate(()=>{
     const dialog=document.querySelector('[role=dialog][aria-modal=true]');

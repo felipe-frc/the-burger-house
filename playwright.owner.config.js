@@ -6,5 +6,7 @@ export default defineConfig({
   testDir: "./tests/e2e",
   testMatch: "owner-react.*.spec.js",
   globalSetup: "./tests/setup-owner-e2e.mjs",
-  use: { channel: "chrome", serviceWorkers: "block", colorScheme: "light", reducedMotion: "reduce", actionTimeout: 6000 },
+  workers: 1,
+  retries: 0,
+  use: { channel: process.env.CI ? undefined : "chrome", serviceWorkers: "block", colorScheme: "light", reducedMotion: "reduce", actionTimeout: 6000, screenshot: "only-on-failure", trace: "retain-on-failure" },
 });

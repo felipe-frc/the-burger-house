@@ -24,7 +24,11 @@
     "catalog:missing": "node scripts/admin/register-missing-products.mjs",
     "test:frontend": "npm --prefix frontend test",
     "build:owner": "npm --prefix owner-ui run build",
-    "build:vercel": "npm run build && npm run build:owner && node scripts/package-official-frontend.mjs"
+    "build:vercel": "npm run build && npm run build:owner && node scripts/package-official-frontend.mjs",
+    "test:coverage": "vitest run --config vitest.config.ts --coverage",
+    "build:quality": "node scripts/quality/build-package.mjs",
+    "test:browser:quality": "node scripts/quality/test-browser.mjs",
+    "test:gates:negative": "node scripts/quality/prove-gates.mjs"
   },
   "overrides": {
     "rolldown": "1.2.1"
@@ -55,6 +59,8 @@
     "typescript": "^5.8.3",
     "typescript-eslint": "^8.56.1",
     "vite": "^8.3.5",
-    "vitest": "^4.1.12"
+    "vitest": "^4.1.12",
+    "@vitest/coverage-v8": "4.1.12",
+    "js-yaml": "4.3.2"
   }
 }

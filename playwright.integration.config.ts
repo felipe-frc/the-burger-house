@@ -6,6 +6,7 @@ export default defineConfig({
   testMatch: "**/*.spec.ts",
   fullyParallel: false,
   workers: 1,
+  retries: 0,
   ...playwrightOutput("integration"),
   globalSetup: "./tests/setup-owner-e2e.mjs",
   timeout: 30_000,
@@ -14,11 +15,11 @@ export default defineConfig({
     reducedMotion: "reduce",
     serviceWorkers: "block",
     screenshot: "only-on-failure",
-    trace: "off",
+    trace: "retain-on-failure",
   },
   projects: [
-    { name: "desktop", use: { ...devices["Desktop Chrome"], channel: "chrome" } },
-    { name: "mobile", use: { ...devices["Pixel 5"], channel: "chrome" } },
+    { name: "desktop", use: { ...devices["Desktop Chrome"], channel: process.env.CI ? undefined : "chrome" } },
+    { name: "mobile", use: { ...devices["Pixel 5"], channel: process.env.CI ? undefined : "chrome" } },
     ...(process.env.TBH_MULTI_BROWSER === '1' ? [
       { name: 'edge', use: { ...devices['Desktop Chrome'], channel: 'msedge' } },
       { name: 'brave', use: { ...devices['Desktop Chrome'], launchOptions: { executablePath: process.env.TBH_BRAVE_EXECUTABLE || 'C:/Program Files/BraveSoftware/Brave-Browser/Application/brave.exe' } } },

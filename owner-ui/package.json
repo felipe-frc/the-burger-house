@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "node ../node_modules/eslint/bin/eslint.js --config ../eslint.config.js src --max-warnings 0",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:coverage": "node --import tsx --experimental-test-coverage --test-reporter=spec --test-reporter=lcov --test-reporter-destination=stdout --test-reporter-destination=coverage/lcov.info --test-coverage-include=src/**/*.ts --test-coverage-exclude=**/*.test.ts --test src/services/*.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

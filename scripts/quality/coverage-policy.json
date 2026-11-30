@@ -1,0 +1,19 @@
+{
+  "web": {
+    "shared/storefront/features/checkout/validation.ts": 75,
+    "shared/storefront/lib/api-client.ts": 95,
+    "frontend/src/checkout/cartStorage.ts": 90,
+    "frontend/src/privacy/consent.ts": 95,
+    "owner-ui/src/services/adminHttp.ts": 85,
+    "owner-ui/src/services/ownerFinance.ts": 95
+  },
+  "backend": {
+    "backend/BurgerHouse.Domain/Entities/Payment.cs": 70,
+    "backend/BurgerHouse.Domain/Entities/Order.cs": 85,
+    "backend/BurgerHouse.Application/Payments/ProcessPaymentWebhook/ProcessPaymentWebhookHandler.cs": 90,
+    "backend/BurgerHouse.Infrastructure/Privacy/AesGcmPersonalDataProtector.cs": 95,
+    "backend/BurgerHouse.Infrastructure/Admin/AdminIdentity.cs": 95,
+    "backend/BurgerHouse.Api/Controllers/AdminAuthController.cs": 95,
+    "backend/BurgerHouse.Api/Controllers/PagBankWebhooksController.cs": 70
+  }
+}
