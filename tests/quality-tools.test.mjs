@@ -74,3 +74,142 @@ test('workflow policy blocks mutable actions, token escalation and privileged PR
   assert.throws(() => checkWorkflow({ ...clean, jobs: { quality: { steps: [{ uses: 'actions/checkout@v4' }] } } }, 'synthetic.yml'));
   assert.throws(() => checkWorkflow({ ...clean, jobs: { quality: { permissions: { 'id-token': 'write' } } } }, 'synthetic.yml'));
 });
+
+test('CodeQL review is restricted to the six exact CSRF findings and unchanged reviewed sources', async () => {
+  const { createReviewMatcher } = await import('../scripts/quality/sarif-reviewed-findings.mjs');
+  const rule = { id: 'cs/web/missing-token-validation', properties: { tags: ['security'], 'security-severity': '8.8' } };
+  const samples = [
+  {
+    "ruleId": "cs/web/missing-token-validation",
+    "locations": [
+      {
+        "physicalLocation": {
+          "artifactLocation": {
+            "uri": "backend/BurgerHouse.Api/Controllers/DeliveryTrackingController.cs",
+            "uriBaseId": "%SRCROOT%"
+          }
+        }
+      }
+    ],
+    "message": {
+      "text": "Method 'Start' handles a POST request without performing CSRF token validation."
+    },
+    "partialFingerprints": {
+      "primaryLocationLineHash": "a8ee0421f4f16b0f:1",
+      "primaryLocationStartColumnFingerprint": "33"
+    }
+  },
+  {
+    "ruleId": "cs/web/missing-token-validation",
+    "locations": [
+      {
+        "physicalLocation": {
+          "artifactLocation": {
+            "uri": "backend/BurgerHouse.Api/Controllers/CheckoutController.cs",
+            "uriBaseId": "%SRCROOT%"
+          }
+        }
+      }
+    ],
+    "message": {
+      "text": "Method 'CreateCheckoutAsync' handles a POST request without performing CSRF token validation."
+    },
+    "partialFingerprints": {
+      "primaryLocationLineHash": "f615d4080f8303a2:1",
+      "primaryLocationStartColumnFingerprint": "33"
+    }
+  },
+  {
+    "ruleId": "cs/web/missing-token-validation",
+    "locations": [
+      {
+        "physicalLocation": {
+          "artifactLocation": {
+            "uri": "backend/BurgerHouse.Api/Controllers/OrdersController.cs",
+            "uriBaseId": "%SRCROOT%"
+          }
+        }
+      }
+    ],
+    "message": {
+      "text": "Method 'Quote' handles a POST request without performing CSRF token validation."
+    },
+    "partialFingerprints": {
+      "primaryLocationLineHash": "b70cc0107d55c08e:1",
+      "primaryLocationStartColumnFingerprint": "33"
+    }
+  },
+  {
+    "ruleId": "cs/web/missing-token-validation",
+    "locations": [
+      {
+        "physicalLocation": {
+          "artifactLocation": {
+            "uri": "backend/BurgerHouse.Api/Controllers/OrdersController.cs",
+            "uriBaseId": "%SRCROOT%"
+          }
+        }
+      }
+    ],
+    "message": {
+      "text": "Method 'CreateAsync' handles a POST request without performing CSRF token validation."
+    },
+    "partialFingerprints": {
+      "primaryLocationLineHash": "26831113779a7636:1",
+      "primaryLocationStartColumnFingerprint": "53"
+    }
+  },
+  {
+    "ruleId": "cs/web/missing-token-validation",
+    "locations": [
+      {
+        "physicalLocation": {
+          "artifactLocation": {
+            "uri": "backend/BurgerHouse.Api/Controllers/PagBankWebhooksController.cs",
+            "uriBaseId": "%SRCROOT%"
+          }
+        }
+      }
+    ],
+    "message": {
+      "text": "Method 'Receive' handles a POST request without performing CSRF token validation."
+    },
+    "partialFingerprints": {
+      "primaryLocationLineHash": "486121a5257f5563:1",
+      "primaryLocationStartColumnFingerprint": "33"
+    }
+  },
+  {
+    "ruleId": "cs/web/missing-token-validation",
+    "locations": [
+      {
+        "physicalLocation": {
+          "artifactLocation": {
+            "uri": "backend/BurgerHouse.Api/Privacy/PrivacyModule.cs",
+            "uriBaseId": "%SRCROOT%"
+          }
+        }
+      }
+    ],
+    "message": {
+      "text": "Method 'Submit' handles a POST request without performing CSRF token validation."
+    },
+    "partialFingerprints": {
+      "primaryLocationLineHash": "4bad5578d472719d:1",
+      "primaryLocationStartColumnFingerprint": "33"
+    }
+  }
+];
+  const report = results => ({ version: '2.1.0', runs: [{ tool: { driver: { name: 'CodeQL', rules: [rule] } }, results }] });
+  const check = (results, acceptReviewedFinding) => checkSecurity('sarif', report(results), { acceptReviewedFinding });
+  assert.equal(check(samples, createReviewMatcher()).blockingFindings, 0);
+  assert.throws(() => checkSecurity('sarif', report(samples)), /block approval/);
+  assert.throws(() => check(samples, createReviewMatcher({ verifySource: () => false })), /block approval/);
+  assert.throws(() => check([...samples, samples[0]], createReviewMatcher()), /block approval/);
+  assert.throws(() => check([{ ...samples[0], partialFingerprints: { ...samples[0].partialFingerprints, primaryLocationLineHash: 'new-finding' } }], createReviewMatcher()), /block approval/);
+  assert.throws(() => check([{ ...samples[0], message: { text: 'different finding' } }], createReviewMatcher()), /block approval/);
+  assert.throws(() => check([{ ...samples[0], locations: [{ physicalLocation: { artifactLocation: { uri: 'backend/NewController.cs', uriBaseId: '%SRCROOT%' } } }] }], createReviewMatcher()), /block approval/);
+  const failed = report(samples);
+  failed.runs[0].invocations = [{ executionSuccessful: false }];
+  assert.throws(() => checkSecurity('sarif', failed, { acceptReviewedFinding: createReviewMatcher() }), /Static analyzer failed/);
+});

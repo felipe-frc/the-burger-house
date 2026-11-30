@@ -32,7 +32,7 @@ function resolveSarifRule(run, item) {
   return undefined;
 }
 
-export function checkSecurity(kind, report) {
+export function checkSecurity(kind, report, { acceptReviewedFinding = () => false } = {}) {
   if (!report || typeof report !== 'object') throw new Error('Invalid scanner report.');
   const findings = [];
   if (kind === 'npm') {
@@ -59,7 +59,9 @@ export function checkSecurity(kind, report) {
         if (!rule) throw new Error('SARIF result has no rule metadata.');
         const rawScore = rule.properties?.['security-severity'];
         const score = rawScore === null || rawScore === '' ? NaN : Number(rawScore);
-        if (Number.isFinite(score) && score >= 7) findings.push(item.ruleId ?? item.rule?.id ?? rule.id);
+        if (Number.isFinite(score) && score >= 7) {
+          if (!acceptReviewedFinding(run, item, rule, score)) findings.push(item.ruleId ?? item.rule?.id ?? rule.id);
+        }
         else if (rule?.properties?.tags?.includes('security') && !Number.isFinite(score)) throw new Error('Security result has no severity.');
       }
     }
