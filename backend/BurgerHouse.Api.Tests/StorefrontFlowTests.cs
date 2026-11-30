@@ -100,6 +100,7 @@ public sealed class StorefrontFlowTests
             using (var scope = app.Services.CreateScope())
             {
                 var db = scope.ServiceProvider.GetRequiredService<BurgerHouseDbContext>();
+                PostgresLab.RequireProvider(db);
                 // Seed a test-only product through the domain and the configured database.
                 db.Products.Add(new Product("burger-flow-local", "Local flow burger", 43.9m));
                 if (pgConnection != null)

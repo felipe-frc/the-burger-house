@@ -2,7 +2,7 @@
 
 **O artesanal tem outro sabor.**
 
-Plataforma **full-stack de pedidos e gestão operacional para hamburgueria**, desenvolvida com **React 19, TypeScript, Vite 8, Tailwind CSS v4, ASP.NET Core 9, Entity Framework Core e PostgreSQL 18**, reunindo vitrine digital, cardápio interativo com informações nutricionais, sacola persistente com sincronização entre abas, checkout integrado ao **PagBank Hosted Checkout (Sandbox)**, webhooks assinados em ECDSA, reconciliação financeira, painel administrativo **Owner React** completo e controles de privacidade e criptografia AES-256-GCM.
+Plataforma **full-stack de pedidos e gestão operacional para hamburgueria**, desenvolvida com **React 19, TypeScript, Vite 8, Tailwind CSS v4, ASP.NET Core 10, Entity Framework Core e PostgreSQL 18**, reunindo vitrine digital, cardápio interativo com informações nutricionais, sacola persistente com sincronização entre abas, checkout integrado ao **PagBank Hosted Checkout (Sandbox)**, webhooks assinados em ECDSA, reconciliação financeira, painel administrativo **Owner React** completo e controles de privacidade e criptografia AES-256-GCM.
 
 > **Status operacional:** a arquitetura 2.0 foi publicada na release [`v5.0.0`](https://github.com/felipe-frc/the-burger-house/releases/tag/v5.0.0), com API ASP.NET Core e PostgreSQL 18 implantados no Azure e vitrine React + painel Owner publicados na Vercel em ambiente demonstrativo com PagBank Sandbox. A liberação comercial para recebimento de pagamentos reais constitui uma etapa independente.
 
@@ -13,8 +13,8 @@ Plataforma **full-stack de pedidos e gestão operacional para hamburgueria**, de
 ![TypeScript](https://img.shields.io/badge/TypeScript-5%2F7-3178C6?logo=typescript&logoColor=white)
 ![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind%20CSS-4-06B6D4?logo=tailwindcss&logoColor=white)
-![ASP.NET Core](https://img.shields.io/badge/ASP.NET%20Core-9-512BD4?logo=dotnet&logoColor=white)
-![EF Core](https://img.shields.io/badge/EF%20Core-9-512BD4?logo=dotnet&logoColor=white)
+![ASP.NET Core](https://img.shields.io/badge/ASP.NET%20Core-10-512BD4?logo=dotnet&logoColor=white)
+![EF Core](https://img.shields.io/badge/EF%20Core-10-512BD4?logo=dotnet&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-336791?logo=postgresql&logoColor=white)
 ![PagBank](https://img.shields.io/badge/PagBank-Sandbox%20ECDSA-00B368)
 ![Playwright](https://img.shields.io/badge/Playwright-E2E-2EAD33?logo=playwright&logoColor=white)
@@ -43,7 +43,7 @@ Originalmente concebido como uma aplicação front-end em JavaScript Vanilla (re
 
 1. **Vitrine Pública (`frontend/`)**: interface React/TypeScript com identidade visual *American Diner* contemporânea, catálogo dinâmico sincronizado com a API, detalhes nutricionais, sacola inteligente, consulta de CEP via ViaCEP, mapa interativo com consentimento prévio (MapLibre GL), tradução PT/EN e retorno de pagamento.
 2. **Painel Owner (`owner-ui/`)**: aplicação React dedicada em `/admin/`, com autenticação por cookie seguro, proteção CSRF e 12 módulos para operação diária, controle de estoque, clientes, equipe, finanças e auditoria.
-3. **API & Persistência (`backend/`)**: backend em **ASP.NET Core 9** estruturado em Domain, Application, Infrastructure e API, persistência principal em **PostgreSQL 18** via EF Core / Npgsql (com isolamento SQLite para suítes automatizadas), regras financeiras server-side, criptografia **AES-256-GCM** para dados pessoais e integração ao **PagBank Hosted Checkout**.
+3. **API & Persistência (`backend/`)**: backend em **ASP.NET Core 10** estruturado em Domain, Application, Infrastructure e API, persistência principal em **PostgreSQL 18** via EF Core / Npgsql (com isolamento SQLite para suítes automatizadas), regras financeiras server-side, criptografia **AES-256-GCM** para dados pessoais e integração ao **PagBank Hosted Checkout**.
 
 Todo o catálogo, valores de demonstração, contas administrativas sintéticas e cobranças em Sandbox possuem caráter exclusivamente demonstrativo: o estabelecimento é fictício e nenhuma venda real é processada.
 
@@ -52,7 +52,7 @@ Todo o catálogo, valores de demonstração, contas administrativas sintéticas 
 | Competência | Aplicação prática no projeto |
 | :--- | :--- |
 | **React & TypeScript** | Duas aplicações React 19 independentes (`frontend/` e `owner-ui/`), estado tipado e compartilhamento de domínio em `shared/storefront/` |
-| **ASP.NET Core 9 & C#** | API REST modular, injeção de dependência, filtros de acesso, middlewares de segurança, rate limiting e workers em segundo plano |
+| **ASP.NET Core 10 & C#** | API REST modular, injeção de dependência, filtros de acesso, middlewares de segurança, rate limiting e workers em segundo plano |
 | **Arquitetura em Camadas** | Separação clara entre `Domain`, `Application`, `Infrastructure` e `Api` |
 | **Persistência & PostgreSQL 18** | EF Core + Npgsql, migrations versionadas, verificação estrutural de schema (`VerifyOperationalSchema`) e constraints no banco |
 | **Pagamentos & Webhooks** | Checkout hospedado PagBank Sandbox, validação de assinatura **ECDSA/SHA-256**, idempotência e reconciliação de status |
@@ -65,7 +65,7 @@ Todo o catálogo, valores de demonstração, contas administrativas sintéticas 
 
 ## ⭐ Destaques técnicos
 
-- **Arquitetura em camadas** no backend (.NET 9) com validação server-side de produtos, adicionais, cupons, limites de itens/quantidades e totais antes da criação do pagamento
+- **Arquitetura em camadas** no backend (.NET 10) com validação server-side de produtos, adicionais, cupons, limites de itens/quantidades e totais antes da criação do pagamento
 - **Persistência principal em PostgreSQL 18** via EF Core + Npgsql, com migrations verificadas no startup e suporte a testes isolados em SQLite temporário ou laboratório PostgreSQL descartável (`tbh_migration_lab`)
 - **PagBank Hosted Checkout (Sandbox)** sem tráfego de dados de cartão na aplicação: o navegador redireciona apenas para URLs HTTPS autorizadas e toda confirmação depende do estado verificado no servidor
 - **Webhooks ECDSA/SHA-256** validados sobre os bytes originais do payload (limite de `256 KiB`) com cache de chave pública e conciliação ativa contra a API PagBank
@@ -202,15 +202,15 @@ Gestão operacional da fila de pedidos (busca, filtros por canal/status e transi
 | **Painel Owner** | React 19 + TypeScript + Recharts 3 + Lucide React | `owner-ui/` — 12 módulos administrativos em `/admin/` |
 | **Mapas & Geolocalização** | MapLibre GL 6 (`maplibre-gl`) + MapTiler | Mapa da unidade e rastreio de entrega (com consentimento na vitrine) |
 | **Empacotamento Web** | Vite 8 + Vercel Build Output API (`scripts/package-official-frontend.mjs`) | Build isolado com CSP estrita e separação entre `/` e `/admin/` |
-| **Backend** | ASP.NET Core 9 (C#) | `backend/BurgerHouse.Api` — API REST, Auth/CSRF, Rate Limiting, Middlewares |
-| **Domínio & Casos de Uso** | .NET 9 Class Libraries | `BurgerHouse.Domain` e `BurgerHouse.Application` |
+| **Backend** | ASP.NET Core 10 (C#) | `backend/BurgerHouse.Api` — API REST, Auth/CSRF, Rate Limiting, Middlewares |
+| **Domínio & Casos de Uso** | .NET 10 Class Libraries | `BurgerHouse.Domain` e `BurgerHouse.Application` |
 | **ORM & Banco Principal** | Entity Framework Core 9 + Npgsql (`PostgreSQL 18.1`) | `PostgresContext` — persistência principal com verificação de schema |
-| **Banco de Testes** | EF Core SQLite 9 | Suítes automatizadas isoladas sem tocar no banco principal |
+| **Banco de Testes** | EF Core SQLite 10 | Suítes automatizadas isoladas sem tocar no banco principal |
 | **Mídia Backend** | SkiaSharp 4 | Validação e re-encoding de imagens de catálogo em WebP sem EXIF |
 | **Pagamentos** | PagBank Hosted Checkout + Webhook ECDSA | `PagBankWebhookSignatureValidator`, reconciliação e idempotência |
 | **Consultas Externas** | ViaCEP API | Autocompletar endereço brasileiro por CEP na entrega |
 | **Qualidade & E2E** | xUnit, Vitest 4, Node Test Runner, Playwright, `@axe-core/playwright` | Cobertura por camada, E2E desktop/mobile/Owner e acessibilidade |
-| **Segurança & CI** | Gitleaks + GitHub Actions (`ubuntu-latest`, Node 24, .NET 9) | Varredura de segredos e pipelines em `.github/workflows/` |
+| **Segurança & CI** | Gitleaks + GitHub Actions (`ubuntu-latest`, Node 24, .NET 10) | Varredura de segredos e pipelines em `.github/workflows/` |
 
 ---
 
@@ -225,12 +225,12 @@ flowchart LR
 
     Gateway -->|Estáticos vitrine| Storefront["Vitrine React 19 (frontend/ + shared/storefront/)"]
     Gateway -->|Estáticos Owner| OwnerUI["Painel Owner React 19 (owner-ui/)"]
-    Gateway -->|/api/* mesma origem| Api["API ASP.NET Core 9 (BurgerHouse.Api)"]
+    Gateway -->|/api/* mesma origem| Api["API ASP.NET Core 10 (BurgerHouse.Api)"]
 
     Storefront -.->|CEP opcional| ViaCEP["ViaCEP API"]
     Storefront -.->|Mapa com consentimento| MapTiler["MapLibre GL + MapTiler"]
 
-    subgraph Backend [".NET 9 Clean Architecture (backend/)"]
+    subgraph Backend [".NET 10 Clean Architecture (backend/)"]
         Api --> App["BurgerHouse.Application (Handlers & Contratos)"]
         App --> Domain["BurgerHouse.Domain (Entidades & Regras)"]
         Infra["BurgerHouse.Infrastructure (EF Core, Admin, AES-GCM, PagBank)"] --> App
@@ -291,6 +291,8 @@ the-burger-house/
 
 ## ✅ Qualidade e testes
 
+O [Pacote 02](docs/engineering/RUNTIME-POSTGRES-GATE.md) registra a validação do código .NET 10 e o gate PostgreSQL. A tabela datada abaixo permanece como medição histórica .NET 9. A publicação Azure não foi alterada neste pacote.
+
 ### 📊 Última medição consolidada (23/11/2026)
 
 Os números abaixo foram executados após todas as correções locais da versão candidata, reportados individualmente por suíte (sem somar suítes que compartilham casos):
@@ -325,7 +327,7 @@ Após a publicação da `v5.0.0`, foram concluídas a implantação e a estabili
 ### Limitações conhecidas de validação e atividades futuras
 
 - **Pagamentos e webhooks:** nenhum pagamento financeiro real foi executado e nenhum callback externo real de pagamento foi comprovado no teste externo de Sandbox; a validação criptográfica de webhooks assinados em ECDSA permanece coberta pelos testes automatizados internos, e a liberação comercial para recebimento de pagamentos reais constitui uma etapa independente.
-- **Ciclo de vida do runtime:** o **.NET 9** encontra-se fora de suporte; a atualização para **.NET 10 LTS** permanece planejada como intervenção futura independente.
+- **Ciclo de vida do runtime:** o código foi migrado para **.NET 10 LTS**; este pacote não implanta a alteração no Azure. Requisitos, testes e gate PostgreSQL estão em [Runtime e gate PostgreSQL](docs/engineering/RUNTIME-POSTGRES-GATE.md).
 - **Teste físico Android:** validações visuais e de fluxo em smartphone físico via ADB não foram executadas por ausência de aparelho conectado durante a bateria (procedimento completo documentado na seção **Como Executar**).
 
 ---
@@ -364,7 +366,7 @@ Após a publicação da `v5.0.0`, foram concluídas a implantação e a estabili
 ## 🔁 CI/CD e empacotamento
 
 - **Vitrine ([`.github/workflows/frontend-ci.yml`](.github/workflows/frontend-ci.yml))**: executa em `ubuntu-latest` (Node 24) `npm ci`, `npm ci --prefix frontend`, `npm run typecheck`, `npm test`, `npm run test:frontend` e `npm run build`, gerando artefato sem realizar deploy.
-- **Backend CI ([`.github/workflows/backend-deploy.yml`](.github/workflows/backend-deploy.yml))**: executa apenas restore, build Release, `dotnet test` e upload de artefato em `.NET 9` (sem credenciais ou deploy automático Azure).
+- **Backend CI ([`.github/workflows/backend-deploy.yml`](.github/workflows/backend-deploy.yml))**: SDK definido em `global.json`, build Release, suíte SQLite e job obrigatório PostgreSQL 18, com relatórios TRX. O workflow reutilizável precisa concluir os dois jobs antes do deploy manual existente, sem deploy automático Azure.
 - **Deploy manual do backend ([`.github/workflows/backend-deploy-manual.yml`](.github/workflows/backend-deploy-manual.yml))**: acionado exclusivamente via `workflow_dispatch` manual na branch `main`, exigindo `confirm_production == true` e ambiente protegido `Production`.
 - **Empacotamento Vercel ([`vercel.json`](vercel.json) + [`scripts/package-official-frontend.mjs`](scripts/package-official-frontend.mjs))**: configurado com `"git": { "deploymentEnabled": false }` para impedir deploys automáticos por push; `npm run build:vercel` monta vitrine (`/`) e Owner (`/admin/`) com CSP estrita e proxy `/api/*`.
 
@@ -375,7 +377,7 @@ Após a publicação da `v5.0.0`, foram concluídas a implantação e a estabili
 ### Pré-requisitos
 
 - **Node.js 24+** e `npm`
-- **.NET SDK 9** (com ASP.NET Core Runtime)
+- **.NET SDK 10.0.404** conforme `global.json` (com ASP.NET Core Runtime 10.0.15)
 - **PostgreSQL 18.1** (para execução local completa com o launcher oficial; testes unitários/API aceitam SQLite isolado sem PostgreSQL)
 - **PowerShell 7 (`pwsh`)** no Windows (para `scripts/admin/portfolio-local.ps1` com proteção DPAPI local) e **Python 3** (com `psycopg[binary]` na inicialização inicial do banco)
 - **Google Chrome** (para suítes E2E Playwright)
@@ -474,7 +476,8 @@ Por segurança, `https://127.0.0.1:55485` e o PostgreSQL (`55482`) escutam apena
 | Testes unitários Owner | `npm --prefix owner-ui test` |
 | Testes Vitest raiz | `npm test` |
 | Testes Admin / legado | `npm run test:admin` |
-| Testes Backend .NET 9 (Release) | `dotnet test backend/BurgerHouse.sln --no-restore -c Release` |
+| Testes Backend .NET 10 (Release) | `dotnet test backend/BurgerHouse.sln --no-restore -c Release` |
+| Gate PostgreSQL 18 (após restore/build e configuração de laboratório) | `pwsh -File scripts/test-postgres.ps1 -NoBuild` |
 | Integração Playwright Desktop | `npx playwright test --config playwright.integration.config.ts --project=desktop` |
 | Integração Playwright Mobile | `npx playwright test --config playwright.integration.config.ts --project=mobile` |
 | E2E Painel Owner | `npm run test:owner:e2e` |
@@ -522,7 +525,7 @@ A **reformulação full-stack (The Burger House 2.0)** foi publicada na tag `v5.
 
 ## 🔮 Melhorias futuras
 
-- 🔄 Atualização do runtime do backend de **.NET 9** (fora de suporte) para **.NET 10 LTS**
+- 🔄 Implantação autorizada do backend **.NET 10 LTS** no Azure, após verificar runtime do host e compatibilidade operacional; a migração do código não publica a aplicação
 - 🚚 Cálculo de taxa de entrega dinâmico por região ou faixa de CEP
 - 🔑 Gerenciamento de chaves (`Privacy__EncryptionKey` e ASP.NET Data Protection keyring) com **Azure Key Vault** em ambiente Linux/produção
 - 🔄 Estratégia formal de rotação de chaves e reproteção de registros históricos

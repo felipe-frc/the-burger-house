@@ -12,18 +12,30 @@ on:
       - main
     paths:
       - "backend/**"
+      - "global.json"
+      - "Dockerfile"
+      - "scripts/test-postgres.ps1"
       - ".github/workflows/backend-deploy.yml"
+      - ".github/workflows/backend-deploy-manual.yml"
 
   pull_request:
     branches: [main]
     paths:
       - "backend/**"
+      - "global.json"
+      - "Dockerfile"
+      - "scripts/test-postgres.ps1"
       - ".github/workflows/backend-deploy.yml"
+      - ".github/workflows/backend-deploy-manual.yml"
   workflow_call:
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      TBH_POSTGRES_FLOW: ""
+      TBH_REQUIRE_POSTGRES: "0"
+      TBH_EXTERNAL_SANDBOX: "0"
 
     permissions:
       contents: read
@@ -35,7 +47,7 @@ jobs:
       - name: Set up .NET
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: "9.x"
+          global-json-file: global.json
 
       - name: Restore dependencies
         run: dotnet restore backend/BurgerHouse.sln
@@ -44,7 +56,14 @@ jobs:
         run: dotnet build backend/BurgerHouse.sln --configuration Release --no-restore
 
       - name: Test
-        run: dotnet test backend/BurgerHouse.sln --configuration Release --no-build
+        run: dotnet test backend/BurgerHouse.sln --configuration Release --no-build --no-restore --logger trx --results-directory "${{ runner.temp }}/backend-tests/sqlite"
+
+      - name: Upload SQLite test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-sqlite-results
+          path: ${{ runner.temp }}/backend-tests/sqlite/
 
       - name: Publish
         run: dotnet publish backend/BurgerHouse.Api/BurgerHouse.Api.csproj --configuration Release --no-build --output ${{ env.DOTNET_ROOT }}/myapp /p:UseAppHost=false
@@ -54,3 +73,47 @@ jobs:
         with:
           name: .net-app
           path: ${{ env.DOTNET_ROOT }}/myapp
+
+  postgres:
+    name: PostgreSQL 18 integration (required)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: tbh_ci
+          POSTGRES_PASSWORD: tbh_ci_only
+          POSTGRES_DB: tbh_migration_lab
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tbh_ci -d tbh_migration_lab"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      TBH_POSTGRES_FLOW: "Host=127.0.0.1;Port=5432;Database=tbh_migration_lab;Username=tbh_ci;Password=tbh_ci_only;Timeout=5;Command Timeout=30;SSL Mode=Disable"
+      TBH_REQUIRE_POSTGRES: "1"
+      TBH_EXTERNAL_SANDBOX: "0"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Restore dependencies
+        run: dotnet restore backend/BurgerHouse.sln
+      - name: Build
+        run: dotnet build backend/BurgerHouse.sln --configuration Release --no-restore
+      - name: Require PostgreSQL integration tests
+        shell: pwsh
+        run: ./scripts/test-postgres.ps1 -NoBuild -ResultsDirectory "${{ runner.temp }}/backend-tests/postgres"
+      - name: Upload PostgreSQL test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-postgres-results
+          path: ${{ runner.temp }}/backend-tests/postgres/

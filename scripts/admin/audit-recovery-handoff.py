@@ -42,7 +42,7 @@ while index < len(lines):
         assert data[:2] == b"MZ", "Expected a managed PE DLL."
     else:
         config = json.loads(data)
-        assert config["runtimeOptions"]["tfm"] == "net9.0"
+        assert config["runtimeOptions"]["tfm"] == "net10.0"
         assert config["runtimeOptions"]["configProperties"]["System.Runtime.Serialization.EnableUnsafeBinaryFormatterSerialization"] is False
     payloads.append({"file": name, "bytes": len(data), "sha256": digest, "exactBuildMatch": True})
     index += 1

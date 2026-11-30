@@ -143,7 +143,7 @@ if ($Mode -eq 'Start') {
     & (Join-Path $PSScriptRoot 'local-https.ps1') -Mode Prepare
     foreach ($command in 'node','dotnet','npm.cmd') { if (!(Get-Command $command -ErrorAction SilentlyContinue)) { throw "Dependencia ausente: $command" } }
     if ([int]((& node --version).TrimStart('v').Split('.')[0]) -lt 24) { throw 'Node 24 ou superior requerido.' }
-    if (!(& dotnet --list-runtimes | Select-String '^Microsoft.AspNetCore.App 9\.')) { throw '.NET 9 ASP.NET runtime requerido.' }
+    if (!(& dotnet --list-runtimes | Select-String '^Microsoft.AspNetCore.App 10\.')) { throw '.NET 10 ASP.NET runtime requerido.' }
     $pg = [Net.Sockets.TcpClient]::new()
     try { $pg.Connect('127.0.0.1', [int]$profileData.Port) } catch { throw 'PostgreSQL indisponivel na porta do perfil (55482). Inicie seu servico existente.' } finally { $pg.Dispose() }
     $apiPackage = New-LocalBuildPackage $repo

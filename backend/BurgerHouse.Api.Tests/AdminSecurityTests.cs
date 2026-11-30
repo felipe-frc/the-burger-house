@@ -52,7 +52,7 @@ public sealed class AdminSecurityTests : IAsyncLifetime
                     () => new DenyOutboundHttpHandler()));
                 // A restricted network supplied by the hosting layer, not an Internet-wide trust list.
                 services.Configure<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>(options =>
-                    options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(IPAddress.Parse("198.18.0.0"), 24)));
+                    options.KnownIPNetworks.Add(new System.Net.IPNetwork(IPAddress.Parse("198.18.0.0"), 24)));
                 services.Insert(0, ServiceDescriptor.Singleton<IStartupFilter, TestPeerFilter>());
                 services.AddSingleton<TimeProvider>(new LoginClock());
             });
@@ -60,6 +60,7 @@ public sealed class AdminSecurityTests : IAsyncLifetime
         });
         client = app.CreateClient(new() { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
         using var scope = app.Services.CreateScope();
+        PostgresLab.RequireProvider(scope.ServiceProvider.GetRequiredService<BurgerHouseDbContext>());
         if (pgConnection != null)
         {
             var db = scope.ServiceProvider.GetRequiredService<BurgerHouseDbContext>();
