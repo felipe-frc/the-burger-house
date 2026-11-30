@@ -60,6 +60,7 @@ public sealed class AdminSecurityTests : IAsyncLifetime
         });
         client = app.CreateClient(new() { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
         using var scope = app.Services.CreateScope();
+        PostgresLab.RequireProvider(scope.ServiceProvider.GetRequiredService<BurgerHouseDbContext>());
         if (pgConnection != null)
         {
             var db = scope.ServiceProvider.GetRequiredService<BurgerHouseDbContext>();

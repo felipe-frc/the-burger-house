@@ -39,6 +39,8 @@ public sealed class PrivacyModuleTests
             using (var scope = app.Services.CreateScope()) {
                 await scope.ServiceProvider.GetRequiredService<PrivacyDbContext>().Database.MigrateAsync();
                 var db = scope.ServiceProvider.GetRequiredService<BurgerHouseDbContext>();
+                PostgresLab.RequireProvider(db);
+                PostgresLab.RequireProvider(scope.ServiceProvider.GetRequiredService<PrivacyDbContext>());
                 var order = new Order(0, "pickup", "Titular sintético", "11999990000", "synthetic@example.invalid", "52998224725");
                 order.CancelPendingPayment(); db.Orders.Add(order); await db.SaveChangesAsync(); orderId = order.Id;
                 proof = scope.ServiceProvider.GetRequiredService<PublicOrderAccess>().Issue(orderId);
@@ -126,10 +128,10 @@ public sealed class PrivacyModuleTests
     public async Task DisabledModuleFailsClosedAndPublicRoutesCannotUseNumericIdentity()
     {
         var file = Path.Combine(Path.GetTempPath(), $"privacy-api-{Guid.NewGuid()}.db");
-        TestDatabase.Prepare(file);
+        var pg = TestDatabase.PrepareOperational(file);
         using var app = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => {
-            builder.UseEnvironment("IntegrationTest"); builder.UseSetting("Database:Provider", "Sqlite");
-            builder.UseSetting("ConnectionStrings:DefaultConnection", $"Data Source={file};Pooling=False");
+            builder.UseEnvironment("IntegrationTest"); builder.UseSetting("Database:Provider", pg is null ? "Sqlite" : "PostgreSQL");
+            builder.UseSetting("ConnectionStrings:DefaultConnection", pg ?? $"Data Source={file};Pooling=False");
             builder.UseSetting("Privacy:EncryptionKey", TestPersonalData.Key);
             builder.UseSetting("Privacy:RequestsEnabled", "false");
             builder.UseSetting("PagBank:Token", "synthetic-not-a-credential");
@@ -137,6 +139,8 @@ public sealed class PrivacyModuleTests
         });
         try {
             using var http = app.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
+            using (var scope = app.Services.CreateScope())
+                PostgresLab.RequireProvider(scope.ServiceProvider.GetRequiredService<BurgerHouseDbContext>());
             var config = await http.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/privacy/config");
             Assert.False(config.GetProperty("requestsEnabled").GetBoolean());
             Assert.Equal(HttpStatusCode.NotFound, (await http.PostAsJsonAsync("/api/privacy/requests", new { id = Guid.NewGuid(), orderId = 1, kind = "erasure" })).StatusCode);
@@ -165,6 +169,8 @@ public sealed class PrivacyModuleTests
             if (pg is not null) options.UseNpgsql(operational.Database.GetDbConnection(), x => x.MigrationsHistoryTable("__PrivacyEFMigrationsHistory"));
             else options.UseSqlite(operational.Database.GetDbConnection(), x => x.MigrationsHistoryTable("__PrivacyEFMigrationsHistory"));
             var privacy = new PrivacyDbContext(options.Options);
+            PostgresLab.RequireProvider(operational);
+            PostgresLab.RequireProvider(privacy);
             await privacy.Database.MigrateAsync();
             return new(operational, privacy);
         }

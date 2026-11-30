@@ -28,6 +28,7 @@ public sealed class ProductBatchTests
             ? new BurgerHouseDbContext(options.Options, TestPersonalData.Protector)
             : new PostgresContext(new DbContextOptionsBuilder<PostgresContext>()
                 .UseNpgsql(pg).AddInterceptors(counter).Options, TestPersonalData.Protector);
+        PostgresLab.RequireProvider(db);
         if (pg is null) await db.Database.MigrateAsync();
         var codes = Enumerable.Range(0, count).Select(i => $"batch-{i}").ToArray();
         db.Products.AddRange(codes.Select(code => Product.Create(code, code, "Synthetic", 12.34m, null, true)));
