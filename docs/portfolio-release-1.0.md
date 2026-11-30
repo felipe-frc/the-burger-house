@@ -2,13 +2,13 @@
 
 ## Endereço e arquitetura
 
-O uso diário ocorre somente em `https://127.0.0.1:55485`: `/menu` oferece vitrine e checkout; `/admin/` oferece o Owner. O gateway HTTPS encaminha `/api` para `http://127.0.0.1:55484`. A API .NET 9 usa EF Core/Npgsql e PostgreSQL 18.1, em `127.0.0.1:55482`, banco `tbh_portfolio_dev`, role `tbh_portfolio_dev_role`. React/TypeScript/Vite e os componentes existentes foram preservados. O navegador nunca recebe conexão do banco nem token PagBank.
+O uso diário ocorre somente em `https://127.0.0.1:55485`: `/menu` oferece vitrine e checkout; `/admin/` oferece o Owner. O gateway HTTPS encaminha `/api` para `http://127.0.0.1:55484`. A API .NET 10 LTS usa EF Core/Npgsql e PostgreSQL 18.1, em `127.0.0.1:55482`, banco `tbh_portfolio_dev`, role `tbh_portfolio_dev_role`. React/TypeScript/Vite e os componentes existentes foram preservados. O navegador nunca recebe conexão do banco nem token PagBank.
 
 Os testes de escrita usam SQLite temporário ou schemas exclusivos de `tbh_migration_lab`. O antigo ambiente SQLite continua preservado; não é necessário iniciá-lo para usar o produto. Seus pedidos não são copiados para o PostgreSQL. Cada estabelecimento futuro deve ter banco, API, chaves, conta Owner e credenciais de pagamento independentes.
 
 ## Instalação
 
-Pré-requisitos: Windows com PowerShell 7 para o launcher DPAPI, Node 24+, npm, SDK e runtime ASP.NET .NET 9, PostgreSQL 18.1, Python 3 com `psycopg[binary]==3.3.2` para importação e Chrome para E2E. Instale as dependências na raiz, `frontend/` e `owner-ui/` com `npm ci`, `npm ci --prefix frontend`, `npm ci --prefix owner-ui`; execute `dotnet restore backend/BurgerHouse.sln` e, em `backend/`, `dotnet tool restore`.
+Pré-requisitos: Windows com PowerShell 7 para o launcher DPAPI, Node 24+, npm, SDK .NET 10.0.404 (`global.json`) e runtime ASP.NET Core 10.0.15, PostgreSQL 18.1, Python 3 com `psycopg[binary]==3.3.2` para importação e Chrome para E2E. Instale as dependências na raiz, `frontend/` e `owner-ui/` com `npm ci`, `npm ci --prefix frontend`, `npm ci --prefix owner-ui`; execute `dotnet restore backend/BurgerHouse.sln` e, em `backend/`, `dotnet tool restore`.
 
 Uma instalação **nova e vazia** exige criar a role `tbh_portfolio_dev_role` e o banco `tbh_portfolio_dev` pertencente a ela no PostgreSQL local da porta **55482**. Defina a senha via `\password tbh_portfolio_dev_role` no psql privado. Não use o perfil ou os dados de outra pessoa. Configure a sessão privada e execute uma única vez:
 
