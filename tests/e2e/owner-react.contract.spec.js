@@ -510,8 +510,11 @@ test("relatório exporta CSV a partir da receita retornada pela API de teste", a
   await page.getByRole("button", { name: "Exportar CSV" }).click();
   const download = await pending;
   const stream = await download.createReadStream();
-  let csv = "";
-  for await (const chunk of stream) csv += chunk.toString();
+  const chunks = [];
+  for await (const chunk of stream) chunks.push(chunk);
+  const bytes = Buffer.concat(chunks);
+  expect([...bytes.subarray(0, 3)]).toEqual([239, 187, 191]);
+  const csv = bytes.subarray(3).toString('utf8');
   expect(csv).toBe("Data;ReceitaBruta\r\n2026-10-04;0.00\r\n2026-10-05;120.00");
 });
 
@@ -543,15 +546,18 @@ test("Cardápio edita uma classificação válida e mantém rótulos de descriç
   await dialog.getByLabel("Categoria", { exact: true }).selectOption("sides");
   await dialog.getByLabel("Ordem Exibição").fill("0");
   await dialog.getByLabel("Descrição do produto", { exact: true }).fill("Descrição de teste");
+  await dialog.getByLabel("Nome em inglês", { exact: true }).fill("Test product");
   await dialog.getByLabel("Descrição em inglês").fill("Test description");
   const saved = page.waitForRequest(request => request.method() === "PATCH" && request.url().endsWith("/api/admin/products/1"));
   await dialog.getByRole("button", { name: "Salvar Item" }).click();
-  expect((await saved).postDataJSON()).toMatchObject({ category: "sides", displayOrder: 0, isActive: true, englishDescription: "Test description" });
+  expect((await saved).postDataJSON()).toMatchObject({ category: "sides", displayOrder: 0, isActive: true, englishName: "Test product", englishDescription: "Test description" });
   await expect(dialog).toHaveCount(0);
   await page.reload();
   await page.getByRole("button", { name: "Editar O Praiano", exact: true }).click();
   await expect(dialog.getByLabel("Categoria", { exact: true })).toHaveValue("sides");
   await expect(dialog.getByLabel("Descrição do produto", { exact: true })).toHaveValue("Descrição de teste");
+  await expect(dialog.getByLabel("Nome em inglês", { exact: true })).toHaveValue("Test product");
+  await expect(dialog.getByLabel("Descrição em inglês")).toHaveValue("Test description");
 });
 
 test("Configurações usa revisão e a troca de senha exige confirmação", async ({ page }) => {

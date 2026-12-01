@@ -129,6 +129,8 @@ export const MenuPage: React.FC<MenuPageProps> = ({
     setEnglishName('');
     setEnglishDescription('');
     setOrderIndex(menu.length + 1);
+    setImageFile(null);
+    setImageError('');
     setFormError(null);
     setIsModalOpen(true);
   };
@@ -143,6 +145,8 @@ export const MenuPage: React.FC<MenuPageProps> = ({
     setEnglishName(item.englishName ?? '');
     setEnglishDescription(item.englishDescription ?? '');
     setOrderIndex(item.orderIndex);
+    setImageFile(null);
+    setImageError('');
     setFormError(null);
     setIsModalOpen(true);
   };
@@ -154,12 +158,20 @@ export const MenuPage: React.FC<MenuPageProps> = ({
       setFormError('Informe um nome válido para o item do cardápio.');
       return;
     }
+    if (!description.trim()) {
+      setFormError('Informe uma descrição para o item do cardápio.');
+      return;
+    }
     if (!Number.isFinite(price) || price <= 0) {
       setFormError('O preço de venda deve ser maior que zero.');
       return;
     }
     if (cost !== null && (!Number.isFinite(cost) || cost < 0)) {
       setFormError('O custo CMV não pode ser negativo.');
+      return;
+    }
+    if (Boolean(englishName.trim()) !== Boolean(englishDescription.trim())) {
+      setFormError('Preencha o nome e a descrição em inglês juntos ou deixe ambos em branco.');
       return;
     }
 
@@ -562,7 +574,8 @@ export const MenuPage: React.FC<MenuPageProps> = ({
           <div className="flex gap-2 pt-2">
             <button
               type="button"
-              onClick={() => setIsModalOpen(false)}
+              onClick={closeEditor}
+              disabled={formBusy || imageBusy}
               className="flex-1 py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-['Barlow_Condensed'] uppercase font-semibold"
             >
               Cancelar

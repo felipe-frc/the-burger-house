@@ -23,11 +23,17 @@ export function TeamOperationsPanel({ area, memberId, memberName }: { area: Oper
   const [paymentStatus, setPaymentStatus] = useState('Planned');
   const request = useRef<{ key: string; id: string } | undefined>(undefined);
   const writing = useRef(false);
+  const dirtyForms = useRef(new Set<HTMLFormElement>());
   const punchTime = useRef<HTMLInputElement>(null);
   const key = `${memberId}:${month}`;
   const current = result?.key === key ? result : undefined;
   const data = current?.data;
-  const retry = () => { setResult(undefined); setChange(value => value + 1); };
+  const retry = () => setChange(value => value + 1);
+  const discardDrafts = () => {
+    if ([...dirtyForms.current].some(form => form.isConnected) && !window.confirm('Descartar as alterações não salvas deste formulário?')) return false;
+    dirtyForms.current.clear();
+    return true;
+  };
 
   useEffect(() => { if (correcting) punchTime.current?.focus(); }, [correcting]);
 
@@ -37,7 +43,7 @@ export function TeamOperationsPanel({ area, memberId, memberName }: { area: Oper
     void loadTeamOperations(memberId, month, controller.signal).then(value => {
       if (!controller.signal.aborted) setResult({ key, data: value });
     }).catch(cause => {
-      if (!controller.signal.aborted) setResult({ key, error: cause instanceof Error ? cause.message : 'Falha ao consultar equipe.' });
+      if (!controller.signal.aborted) setResult(previous => ({ key, data: previous?.key === key ? previous.data : undefined, error: cause instanceof Error ? cause.message : 'Falha ao consultar equipe.' }));
     });
     return () => controller.abort();
   }, [key, memberId, month, change]);
@@ -52,11 +58,13 @@ export function TeamOperationsPanel({ area, memberId, memberName }: { area: Oper
     setNotice('');
     try {
       await action(new FormData(form));
+      const updated = await loadTeamOperations(memberId, month);
+      setResult({ key, data: updated });
       form.reset();
+      dirtyForms.current.delete(form);
       request.current = undefined;
       setCorrecting(undefined);
       setNotice('Registro confirmado pelo servidor.');
-      retry();
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'O registro não foi salvo.'); }
     finally { writing.current = false; setBusy(false); }
   }
@@ -72,19 +80,21 @@ export function TeamOperationsPanel({ area, memberId, memberName }: { area: Oper
   const activeCorrection = data?.entries.find(entry => entry.id === correcting);
   const periods = area === 'attendance' ? data?.entries.filter(entry => entry.kind in punches) : area === 'payments'
     ? data?.entries.filter(entry => entry.kind === 'Payment' || entry.kind === 'PayPolicy') : data?.entries.filter(entry => entry.kind in notes);
-  return <section className="owner-panel p-4 space-y-4" aria-label={`${memberName} · gestão de equipe`}>
+  return <section className="owner-panel p-4 space-y-4" aria-label={`${memberName} · gestão de equipe`} onChange={event => {
+    if (event.target instanceof HTMLElement) { const form = event.target.closest('form'); if (form) dirtyForms.current.add(form); }
+  }}>
     <div className="flex flex-wrap items-end justify-between gap-2">
       <div><h2 className="owner-heading">{area === 'attendance' ? 'Ponto e jornada' : area === 'payments' ? 'Pagamentos e remuneração' : 'Histórico administrativo'}</h2>
         <p className="owner-muted">{memberName} · horário de Brasília</p></div>
       <label className="owner-field"><span>Competência</span><input type="month" value={month} disabled={busy} required onChange={event => {
-        if (!event.target.value) return;
+        if (!event.target.value || !discardDrafts()) return;
         setMonth(event.target.value); setDay(event.target.value + '-01'); setCorrecting(undefined); setNotice(''); setError('');
       }} /></label>
     </div>
     {notice && <p role="status">{notice}</p>}
     {error && <p role="alert">{error}</p>}
-    {current?.error ? <p role="alert">{current.error} <button type="button" className="owner-button" onClick={retry}>Tentar novamente</button></p>
-      : !data ? <p role="status">Consultando registros…</p> : <>
+    {current?.error && <p role="alert">{current.error} <button type="button" className="owner-button" onClick={retry}>Tentar novamente</button></p>}
+    {!data ? <p role="status">Consultando registros…</p> : <>
       {area === 'attendance' && <>
         <p className="owner-muted">{data.workedDays} dias concluídos · {data.absences} faltas · {data.lateDays} dias com atraso · {duration(data.workedMinutes)} trabalhadas · {duration(data.extraMinutes)} acima da escala.</p>
         <div className="owner-table-shell"><table className="owner-table"><caption className="sr-only">Jornada prevista e realizada</caption>
@@ -96,10 +106,10 @@ export function TeamOperationsPanel({ area, memberId, memberName }: { area: Oper
         </table></div>
         {!data.days.length && <p className="owner-muted">Nenhum turno ou marcação na competência.</p>}
         <label className="owner-field w-fit"><span>Dia do turno</span><input type="date" min={`${month}-01`} max={`${month}-${new Date(Number(month.slice(0, 4)), Number(month.slice(5)), 0).getDate()}`} value={day} required disabled={busy} onChange={event => {
-          if (event.target.value) setDay(event.target.value);
+          if (event.target.value && discardDrafts()) setDay(event.target.value);
         }} /></label>
         <div className="grid gap-3 lg:grid-cols-2">
-          <form key={day} className="space-y-2" onSubmit={event => void write(event, fields => saveTeamWorkDay(memberId, day, {
+          <form key={`${day}:${selected?.revision ?? 0}`} className="space-y-2" onSubmit={event => void write(event, fields => saveTeamWorkDay(memberId, day, {
             start: String(fields.get('start')), end: String(fields.get('end')),
             breakMinutes: Number(fields.get('break')), revision: selected?.revision ?? 0,
           }))}>
@@ -157,7 +167,7 @@ export function TeamOperationsPanel({ area, memberId, memberName }: { area: Oper
           </form>
         </div>
       </>}
-      {area === 'journal' && <form className="space-y-2" onSubmit={event => void write(event, fields => append({
+      {area === 'journal' && <form key={month} className="space-y-2" onSubmit={event => void write(event, fields => append({
         kind: String(fields.get('kind')), date: String(fields.get('date')), note: String(fields.get('note')),
       }))}>
         <fieldset className="space-y-2" disabled={busy}>

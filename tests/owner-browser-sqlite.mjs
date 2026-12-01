@@ -37,6 +37,7 @@ const environment = {
   ConnectionStrings__DefaultConnection: `Data Source=${database};Mode=ReadWrite;Pooling=False`,
   Privacy__EncryptionKey: randomBytes(32).toString("base64"),
   HOMOLOGATION_OWNER_PASSWORD: password,
+  TBH_OWNER_BROWSER_NOTIFICATIONS: "1",
   Admin__DataProtectionPath: join(scratch, "data-protection"),
   AZURE_TRANSLATION_ENABLED: "false",
   PagBank__Token: "only-local-owner-browser-test",
@@ -48,7 +49,7 @@ const environment = {
 };
 const fixtureDll = join(runRoot, "fixture-bin", "HomologationFixture.dll");
 const apiDll = join(runRoot, "api-bin", "BurgerHouse.Api.dll");
-let host, hostClosed, gateway, browser, bundle;
+let host, hostClosed, gateway, browser, bundle, page;
 let step = "preparar cenário descartável";
 const evidence = { synthetic: true, database: databaseLabel, checkoutAndPaymentRoutesBlocked: false, steps: [] };
 function importPostgresFixture() {
@@ -68,7 +69,7 @@ function importPostgresFixture() {
 }
 async function buildFixture() {
   for (const [path, output] of [["backend/tools/HomologationFixture", fixtureDll], ["backend/BurgerHouse.Api", apiDll]]) {
-    execFileSync("dotnet", ["build", path, "--no-restore", "--output", resolve(output, "..")], {
+    execFileSync("dotnet", ["build", path, "--configuration", "Release", "--no-restore", "--output", resolve(output, "..")], {
       cwd: project, stdio: "inherit",
     });
   }
@@ -103,7 +104,7 @@ try {
   const seedOutput = execFileSync("dotnet", [fixtureDll, "--owner-browser", scratch], {
     cwd: project, env: environment, encoding: "utf8",
   });
-  const { orderId, productId } = JSON.parse(seedOutput.trim().split(/\r?\n/).at(-1));
+  const { orderId, productId, notificationIds } = JSON.parse(seedOutput.trim().split(/\r?\n/).at(-1));
   if (postgres) importPostgresFixture();
   assert.ok(Number.isSafeInteger(orderId) && Number.isSafeInteger(productId));
   bundle = buildIsolatedPackage();
@@ -112,7 +113,8 @@ try {
   const staticRoot = join(bundle.output, "static");
   const allowedWrites = new Set([
     "POST /api/admin/auth/login", "POST /api/admin/auth/logout",
-    "POST /api/admin/stock", "POST /api/admin/team", "POST /api/admin/agenda",
+    "POST /api/admin/stock", "POST /api/admin/team", "POST /api/admin/agenda", "POST /api/admin/products",
+    ...notificationIds.map(id => `PUT /api/admin/notifications/inbox/${id}/archive`),
     "PUT /api/admin/agenda/browser-fixture",
     "PUT /api/admin/notifications/inbox/" + orderId + "/read",
     `PATCH /api/admin/orders/${orderId}/status`, `PATCH /api/admin/products/${productId}`,
@@ -166,10 +168,11 @@ try {
     "--disable-background-networking", "--no-proxy-server",
     "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1",
   ] });
-  const context = await browser.newContext({ serviceWorkers: "block", viewport: { width: 1440, height: 900 } });
+  // The owned loopback gateway uses a test certificate; never alter machine trust or production TLS.
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block", viewport: { width: 1440, height: 900 } });
   await context.route("**/*", route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   const api = context.request;
-  const page = await context.newPage();
+  page = await context.newPage();
   page.setDefaultTimeout(7000);
   const orderUrl = origin + "/api/admin/orders/" + orderId;
   step = "login real, sessão recuperada e antiforgery";
@@ -272,10 +275,12 @@ try {
   await expect(page.getByText("Cliente Sintético", { exact: true }).first()).toBeVisible();
   evidence.steps.push("Compra aprovada da API visível em Visão Geral e Pedidos");
   const readOrder = async () => (await (await api.get(orderUrl)).json()).order;
-  const advance = async (label, status) => {
-    const committed = page.waitForResponse(response => response.url() === orderUrl + "/status" && response.request().method() === "PATCH");
-    await page.getByRole("button", { name: label, exact: true }).click();
-    assert.equal((await committed).status(), 204);
+  const advance = async (label, status, scope = page) => {
+    const [committed] = await Promise.all([
+      page.waitForResponse(response => response.url() === orderUrl + "/status" && response.request().method() === "PATCH"),
+      scope.getByRole("button", { name: label, exact: true }).click(),
+    ]);
+    assert.equal(committed.status(), 204);
     const order = await readOrder();
     assert.equal(order.status, status);
     assert.equal(order.paymentStatus, "Approved");
@@ -284,10 +289,11 @@ try {
   };
   step = "Cozinha e conflito de status";
   await page.goto(origin + "/admin/kitchen");
-  await advance("Iniciar Preparo na Chapa", "Preparing");
+  const kitchenOrder = page.getByRole("article").filter({ hasText: "Cliente Sintético" });
+  await advance("Iniciar Preparo na Chapa", "Preparing", kitchenOrder);
   assert.equal((await api.patch(orderUrl + "/status", { headers: csrf, data: { expectedStatus: "Received", status: "Preparing" } })).status(), 409);
   await page.getByLabel("Fila da cozinha").selectOption("Preparing");
-  await advance("Marcar como Pronto (Expedição)", "ReadyForPickup");
+  await advance("Marcar como Pronto (Expedição)", "ReadyForPickup", kitchenOrder);
   step = "Expedição, Entregas e auditoria";
   await page.goto(origin + "/admin/dispatch");
   const card = page.getByRole("article", { name: "Conferência do pedido #" + orderId });
@@ -295,7 +301,7 @@ try {
   await card.getByLabel("Embalagem conferida").check();
   await expect(card.getByRole("button", { name: "Liberar para Motoboy / Rota" })).toBeDisabled();
   await card.getByLabel("Identificação conferida").check();
-  await advance("Liberar para Motoboy / Rota", "OutForDelivery");
+  await advance("Liberar para Motoboy / Rota", "OutForDelivery", card);
   const createdCourier = await api.post(origin + "/api/admin/team", { headers: csrf, data: {
     name: "Entregador Sintético", email: "courier-browser@example.invalid", department: "Logística", role: "Entregador", shift: "18:00 - 23:00",
   } });
@@ -313,7 +319,7 @@ try {
   const invitation = await invitationInput.inputValue();
   const courierBrowser = await chromium.launch({ channel: "chrome", args: ["--disable-background-networking", "--no-proxy-server",
     "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1"] });
-  const courierContext = await courierBrowser.newContext({ viewport: { width: 390, height: 844 },
+  const courierContext = await courierBrowser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 },
     permissions: ["geolocation"], geolocation: { latitude: -26.99, longitude: -48.63, accuracy: 12 } });
   try {
     await courierContext.route("**/*", route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
@@ -360,6 +366,33 @@ try {
   assert.ok(audit.some(entry => entry.entityId === String(orderId) && entry.changes.includes('"Packaging":true')));
   step = "gravação de catálogo e imagem na API real";
   await page.goto(origin + "/admin/products");
+  await page.getByRole("button", { name: "Cadastrar Novo Produto", exact: true }).click();
+  await page.getByLabel("Nome do Item *", { exact: true }).fill("Produto sintético adicional");
+  await page.getByLabel("Preço Venda (R$) *", { exact: true }).fill("5.25");
+  await page.getByRole("button", { name: "Salvar Item", exact: true }).click();
+  const productDescription = page.getByLabel("Descrição do produto", { exact: true });
+  assert.equal(await productDescription.evaluate(field => field.validity.valueMissing), true);
+  await productDescription.fill("   ");
+  await page.getByRole("button", { name: "Salvar Item", exact: true }).click();
+  await expect(page.getByText("Informe uma descrição para o item do cardápio.")).toBeVisible();
+  await page.getByLabel("Descrição do produto", { exact: true }).fill("Descrição sintética adicional");
+  await page.getByLabel("Nome em inglês", { exact: true }).fill("Additional synthetic item");
+  await page.getByRole("button", { name: "Salvar Item", exact: true }).click();
+  await expect(page.getByText("Preencha o nome e a descrição em inglês juntos ou deixe ambos em branco.")).toBeVisible();
+  await page.getByLabel("Descrição em inglês", { exact: true }).fill("Synthetic persisted description");
+  const createdProduct = page.waitForResponse(r => r.url() === origin + "/api/admin/products" && r.request().method() === "POST");
+  await page.getByRole("button", { name: "Salvar Item", exact: true }).click();
+  assert.ok([200, 201].includes((await createdProduct).status()));
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  assert.ok((await (await api.get(origin + "/api/products")).json()).some(p => p.name === "Produto sintético adicional"));
+  await page.getByRole("button", { name: "Editar Burger do teste Owner", exact: true }).click();
+  await page.getByLabel(/Selecionar JPG, PNG ou WebP/).setInputFiles({ name: "invalid.txt", buffer: Buffer.from("not an image"), mimeType: "text/plain" });
+  await expect(page.getByRole("dialog").getByRole("alert")).toBeVisible();
+  await page.getByRole("button", { name: "Cancelar", exact: true }).click();
+  await page.getByRole("button", { name: "Editar Produto sintético adicional", exact: true }).click();
+  await expect(page.getByRole("dialog").getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("img", { name: "Prévia da nova imagem" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Cancelar", exact: true }).click();
   await page.getByRole("button", { name: "Editar Burger do teste Owner", exact: true }).click();
   await page.getByLabel("Categoria", { exact: true }).selectOption("sides");
   await page.getByLabel("Nome em inglês", { exact: true }).fill("Synthetic Burger");
@@ -394,7 +427,7 @@ try {
   assert.equal((await api.get(origin + imageUrl)).status(), 200);
   await expect(page.getByRole("img", { name: "Imagem atual do produto" })).toHaveAttribute("src", imageUrl);
   step = "imagem e tradução gravadas aparecem na loja pública";
-  const storefrontContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const storefrontContext = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1440, height: 900 } });
   await storefrontContext.route("**/*", route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   const storefront = await storefrontContext.newPage();
   try {
@@ -438,7 +471,12 @@ try {
   step = "receita em Relatórios com dados persistidos";
   await page.goto(origin + "/admin/reports");
   await expect(page.getByRole("heading", { name: "Receita bruta por data" })).toBeVisible();
-  evidence.steps.push("Compra aprovada visível em Clientes, Financeiro e Relatórios com API real");
+  const downloadReady = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Exportar CSV", exact: true }).click();
+  const csvBytes = await readFile(await (await downloadReady).path());
+  assert.deepEqual([...csvBytes.subarray(0, 3)], [239, 187, 191]);
+  assert.match(csvBytes.subarray(3).toString("utf8"), /^Data;ReceitaBruta\r\n/);
+  evidence.steps.push("Compra aprovada visível em Clientes, Financeiro e Relatórios com API real; CSV baixado com BOM UTF-8");
   step = "cadastro, saldo, revisão e histórico do estoque";
   await page.goto(origin + "/admin/inventory");
   await page.getByRole("button", { name: "Cadastrar insumo" }).click();
@@ -475,6 +513,25 @@ try {
   const team = await (await api.get(origin + "/api/admin/team")).json();
   const collaborator = team.items.find(member => member.name === "Operador Sintético");
   assert.ok(collaborator);
+  step = "escala persistida, revisão atualizada e reabertura";
+  const workDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format();
+  const workUrl = `/api/admin/team/${collaborator.id}/work-days/${workDate}`;
+  allowedWrites.add("PUT " + workUrl);
+  await page.getByRole("navigation", { name: "Áreas da equipe" }).getByRole("button", { name: "Ponto e jornada", exact: true }).click();
+  await page.getByRole("combobox", { name: "Colaborador", exact: true }).selectOption({ label: "Operador Sintético" });
+  const operations = page.getByRole("region", { name: "Operador Sintético · gestão de equipe" });
+  await operations.getByLabel("Início previsto", { exact: true }).fill("09:00");
+  await operations.getByLabel("Fim previsto", { exact: true }).fill("18:00");
+  await operations.getByLabel("Intervalo previsto em minutos").fill("60");
+  await operations.getByRole("button", { name: "Salvar escala", exact: true }).click();
+  const loadWork = async () => (await (await api.get(origin + `/api/admin/team/${collaborator.id}/operations?month=${workDate.slice(0, 7)}-01`)).json()).days.find(day => day.date === workDate);
+  await expect.poll(async () => (await loadWork())?.revision).toBe(1);
+  await operations.getByLabel("Início previsto", { exact: true }).fill("10:00");
+  await operations.getByRole("button", { name: "Salvar escala", exact: true }).click();
+  await expect.poll(async () => (await loadWork())?.revision).toBe(2);
+  assert.equal((await loadWork()).startsAtUtc.slice(11, 16), "13:00");
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Operador Sintético" })).toBeVisible();
   allowedWrites.add("PUT /api/admin/team/" + collaborator.id);
   await page.getByRole("row", { name: /Operador Sintético/ }).getByRole("button", { name: "Desativar", exact: true }).click();
   await page.getByRole("button", { name: "Confirmar situação", exact: true }).click();
@@ -500,8 +557,57 @@ try {
   const periodMonth = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format().slice(0, 7);
   const record = await (await api.get(origin + `/api/admin/team/${collaborator.id}/operations?month=${periodMonth}-01`)).json();
   assert.ok(record.entries.some(entry => entry.note === "Registro isolado do teste de equipe" && entry.origin === "Owner"));
+  const otherMonth = periodMonth === "2026-11" ? "2026-10" : "2026-11";
+  await journal.getByLabel("Observação administrativa").fill("Rascunho não enviado");
+  page.once("dialog", dialog => dialog.dismiss());
+  await journal.getByLabel("Competência", { exact: true }).fill(otherMonth);
+  await expect(journal.getByLabel("Competência", { exact: true })).toHaveValue(periodMonth);
+  page.once("dialog", dialog => dialog.accept());
+  await journal.getByLabel("Competência", { exact: true }).fill(otherMonth);
+  await expect(journal.getByLabel("Data da ocorrência")).toHaveValue(otherMonth + "-01");
+  await journal.getByLabel("Competência", { exact: true }).fill(periodMonth);
+  await expect(journal.getByLabel("Observação administrativa")).toHaveValue("");
   await page.getByRole("button", { name: "Colaboradores", exact: true }).click();
   evidence.steps.push("Histórico administrativo da equipe gravado e relido pela API");
+
+  step = "agenda: limites, criação, edição, idempotência, conflito e exclusão";
+  const agendaDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format();
+  await page.getByRole("button", { name: /Abrir agenda/i }).first().click();
+  await page.getByRole("button", { name: "Novo compromisso", exact: true }).click();
+  await page.locator("#agenda-title").fill("x".repeat(201));
+  await page.locator("#agenda-desc").fill("d".repeat(2001));
+  await page.locator("#agenda-notes").fill("n".repeat(2001));
+  await page.locator("#agenda-start").fill("14:00");
+  await page.locator("#agenda-end").fill("15:00");
+  await page.getByRole("button", { name: "Salvar compromisso", exact: true }).click();
+  await expect(page.getByText("O título deve ter no máximo 200 caracteres.")).toBeVisible();
+  await expect(page.getByText("A descrição deve ter no máximo 2000 caracteres.")).toBeVisible();
+  await expect(page.getByText("As observações devem ter no máximo 2000 caracteres.")).toBeVisible();
+  await page.locator("#agenda-title").fill("Revisão sintética");
+  await page.locator("#agenda-desc").fill("d".repeat(2000));
+  await page.locator("#agenda-notes").fill("n".repeat(2000));
+  const agendaCreated = page.waitForResponse(r => r.url() === origin + "/api/admin/agenda" && r.request().method() === "POST");
+  await page.getByRole("button", { name: "Salvar compromisso", exact: true }).click();
+  const createResponse = await agendaCreated;
+  assert.equal(createResponse.status(), 200);
+  const createdEvent = await createResponse.json();
+  const createPayload = createResponse.request().postDataJSON();
+  const duplicateEvent = await api.post(origin + "/api/admin/agenda", { headers: csrf, data: createPayload });
+  assert.equal(duplicateEvent.status(), 200); assert.equal((await duplicateEvent.json()).id, createdEvent.id);
+  allowedWrites.add("PUT /api/admin/agenda/" + createdEvent.id);
+  allowedWrites.add("DELETE /api/admin/agenda/" + createdEvent.id);
+  await page.getByRole("button", { name: "Editar compromisso Revisão sintética", exact: true }).click();
+  await page.locator("#agenda-title").fill("Revisão sintética editada");
+  await page.getByRole("button", { name: "Salvar alterações", exact: true }).click();
+  await expect(page.getByText("Revisão sintética editada", { exact: true })).toBeVisible();
+  const staleEvent = await api.put(origin + "/api/admin/agenda/" + createdEvent.id, { headers: csrf, data: { revision: createdEvent.revision, draft: createPayload.draft } });
+  assert.equal(staleEvent.status(), 409);
+  await page.getByRole("button", { name: "Excluir compromisso Revisão sintética editada", exact: true }).click();
+  await page.getByRole("button", { name: "Confirmar", exact: true }).click();
+  await expect(page.getByText("Revisão sintética editada", { exact: true })).toHaveCount(0);
+  assert.ok(!(await (await api.get(origin + `/api/admin/agenda?start=${agendaDate}&end=${agendaDate}`)).json()).some(event => event.id === createdEvent.id));
+  await page.keyboard.press("Escape");
+  evidence.steps.push("Agenda: limites 200/2000, CRUD, idempotência e conflito otimista confirmados na API real");
 
   step = "importação explícita da agenda sem apagar o original";
   const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format();
@@ -525,6 +631,15 @@ try {
   const drawer = page.getByRole("dialog", { name: "Notificações" });
   await drawer.getByRole("button", { name: new RegExp("Pedido #" + orderId) }).first().click();
   await expect(drawer.getByLabel("Não lida")).toHaveCount(0);
+  step = "desfazer e arquivamento simultâneo de duas notificações";
+  const dismiss = id => drawer.getByRole("button", { name: "Dispensar notificação: Pedido #" + id, exact: true });
+  await dismiss(notificationIds[0]).click();
+  await drawer.getByRole("button", { name: "Desfazer", exact: true }).click();
+  await expect(dismiss(notificationIds[0])).toBeVisible();
+  const archived = notificationIds.map(id => page.waitForResponse(r => r.url() === origin + `/api/admin/notifications/inbox/${id}/archive` && r.request().method() === "PUT"));
+  await dismiss(notificationIds[0]).click(); await dismiss(notificationIds[1]).click();
+  for (const response of await Promise.all(archived)) assert.equal(response.status(), 204);
+  await expect.poll(async () => (await (await api.get(origin + "/api/admin/notifications/inbox")).json()).items.filter(item => notificationIds.includes(item.id)).length).toBe(0);
   await page.keyboard.press("Escape");
   host.kill();
   await hostClosed;
@@ -540,6 +655,7 @@ try {
   const persistedInbox = await (await api.get(origin + "/api/admin/notifications/inbox")).json();
   assert.equal(persistedInbox.unreadCount, 0);
   assert.ok(persistedInbox.items.some(item => item.id === orderId && item.read));
+  assert.ok(persistedInbox.items.every(item => !notificationIds.includes(item.id)));
   evidence.steps.push("Estoque, Equipe, Agenda e leitura da notificação persistiram após reinício da API");
 
   step = "evidências de acessibilidade e responsividade";
@@ -663,14 +779,23 @@ try {
   await mkdir(acceptanceDir, { recursive: true });
   await writeFile(join(acceptanceDir, `owner-browser-${postgres ? "postgres" : "sqlite"}.json`), JSON.stringify(evidence, null, 2) + "\n");
   console.log(JSON.stringify(evidence, null, 2));
-} catch {
-  // Avoid printing assertion traces from password fields or authenticated responses.
+} catch (cause) {
+  // Keep the first diagnostic line, never authenticated bodies or full password-field traces.
+  let reason = String(cause?.message ?? cause).split(/\r?\n/)[0];
+  for (const secret of [password, environment.Privacy__EncryptionKey, environment.PGPASSWORD]) {
+    if (secret) reason = reason.replaceAll(secret, '[REDACTED]');
+  }
   console.error("Verificação real interrompida em: " + step);
+  const location = String(cause?.stack ?? '').match(/owner-browser-sqlite\.mjs:\d+:\d+/)?.[0];
+  console.error(reason, location ?? '');
+  await mkdir(acceptanceDir, { recursive: true });
+  await writeFile(join(acceptanceDir, 'failure.json'), JSON.stringify({ step, reason, location }, null, 2));
+  if (page) await page.screenshot({ path: join(acceptanceDir, 'failure.png'), animations: 'disabled' }).catch(() => {});
   process.exitCode = 1;
 } finally {
+  if (host) { host.kill(); await hostClosed; }
   if (browser) await browser.close();
   if (gateway) await new Promise(resolveClose => gateway.close(resolveClose));
-  if (host) { host.kill(); await hostClosed; }
   bundle?.cleanup();
   if (resolve(runRoot, "..") === temporaryRoot) await rm(runRoot, { recursive: true, force: true });
 }

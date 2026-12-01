@@ -44,6 +44,8 @@ export interface AgendaValidationErrors {
   date?: string;
   startTime?: string;
   endTime?: string;
+  description?: string;
+  notes?: string;
 }
 
 export interface AgendaStorageResult {
@@ -123,6 +125,14 @@ export function validateAgendaDraft(
 
   if (!draft.title.trim()) {
     errors.title = 'Informe o título do compromisso.';
+  } else if (draft.title.trim().length > 200) {
+    errors.title = 'O título deve ter no máximo 200 caracteres.';
+  }
+  if (draft.description && draft.description.trim().length > 2000) {
+    errors.description = 'A descrição deve ter no máximo 2000 caracteres.';
+  }
+  if (draft.notes && draft.notes.trim().length > 2000) {
+    errors.notes = 'As observações devem ter no máximo 2000 caracteres.';
   }
   if (!isValidCalendarDateKey(draft.date)) {
     errors.date = 'Selecione uma data válida.';

@@ -283,7 +283,23 @@ if (prepare)
             Archived = true
         });
         await db.SaveChangesAsync();
-        Console.WriteLine(JsonSerializer.Serialize(new { orderId = order.Id, productId = product.Id }));
+        var notificationIds = new List<int>();
+        if (Environment.GetEnvironmentVariable("TBH_OWNER_BROWSER_NOTIFICATIONS") == "1")
+        {
+            var ownerId = await db.Set<AdminUser>().Select(admin => admin.Id).SingleAsync();
+            for (var index = 0; index < 2; index++)
+            {
+                var extra = new Order(0, "pickup", "Notificação Sintética " + index, "11999990000", "notification@example.invalid", "12345678909");
+                extra.AddItem(new OrderItem(product.Id, 1, product.Price, saleCategory: product.Category));
+                db.Add(extra); await db.SaveChangesAsync();
+                var paid = new Payment(extra.Id, extra.Total, Guid.NewGuid().ToString(), PaymentMethod.Pix);
+                paid.Approve(); extra.MarkAsReceived(); db.Add(paid);
+                db.Add(new OwnerNotificationState { OwnerId = ownerId, OrderId = extra.Id });
+                notificationIds.Add(extra.Id);
+            }
+            await db.SaveChangesAsync();
+        }
+        Console.WriteLine(JsonSerializer.Serialize(new { orderId = order.Id, productId = product.Id, notificationIds }));
         return;
     }
     using var snapshot = JsonDocument.Parse(await File.ReadAllTextAsync(args[2]));
