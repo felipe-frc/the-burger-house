@@ -45,3 +45,40 @@ it('preserves an unsaved journal unless the user confirms a competence change', 
   await waitFor(() => expect(screen.getByLabelText('Data da ocorrência')).toHaveValue('2026-11-01'));
   expect(screen.getByLabelText('Observação administrativa')).toHaveValue('');
 });
+
+it('retries only the read after a committed schedule cannot reload its revision', async () => {
+  vi.mocked(loadTeamOperations).mockResolvedValueOnce(data()).mockRejectedValueOnce(new Error('Consulta indisponível')).mockResolvedValue(data(2));
+  vi.mocked(saveTeamWorkDay).mockResolvedValue(undefined);
+  render(<TeamOperationsPanel area="attendance" memberId={1} memberName="Sintético" />);
+  const start = await screen.findByLabelText('Início previsto');
+  fireEvent.change(screen.getByLabelText('Observação'), { target: { value: 'Outro rascunho' } });
+  fireEvent.change(start, { target: { value: '10:00' } });
+  fireEvent.submit(start.closest('form')!);
+  const retry = await screen.findByRole('button', { name: 'Tentar novamente' });
+  expect(screen.getByRole('status')).toHaveTextContent('Registro confirmado pelo servidor.');
+  expect(screen.getByRole('button', { name: 'Salvar escala' })).toBeDisabled();
+  fireEvent.submit(screen.getByLabelText('Início previsto').closest('form')!);
+  expect(saveTeamWorkDay).toHaveBeenCalledTimes(1);
+  fireEvent.click(retry);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar escala' })).toBeEnabled());
+  expect(screen.getByLabelText('Início previsto')).toHaveValue('10:00');
+  expect(screen.getByLabelText('Observação')).toHaveValue('Outro rascunho');
+  expect(saveTeamWorkDay).toHaveBeenCalledTimes(1);
+  fireEvent.submit(screen.getByLabelText('Início previsto').closest('form')!);
+  await waitFor(() => expect(saveTeamWorkDay).toHaveBeenCalledTimes(2));
+  expect(vi.mocked(saveTeamWorkDay).mock.calls[1][2].revision).toBe(2);
+});
+
+it('keeps a rejected write editable without reporting success or retrying a read', async () => {
+  vi.mocked(loadTeamOperations).mockResolvedValue(data());
+  vi.mocked(saveTeamWorkDay).mockRejectedValue(new Error('Gravação recusada'));
+  render(<TeamOperationsPanel area="attendance" memberId={1} memberName="Sintético" />);
+  const start = await screen.findByLabelText('Início previsto');
+  fireEvent.change(start, { target: { value: '10:00' } });
+  fireEvent.submit(start.closest('form')!);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Gravação recusada');
+  expect(start).toHaveValue('10:00');
+  expect(screen.getByRole('button', { name: 'Salvar escala' })).toBeEnabled();
+  expect(screen.queryByText('Registro confirmado pelo servidor.')).not.toBeInTheDocument();
+  expect(loadTeamOperations).toHaveBeenCalledTimes(1);
+});
