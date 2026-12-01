@@ -216,9 +216,12 @@ export function AgendaEventForm({ draft, errors: formErrors, editingId, mutating
                       type="text"
                       placeholder="Resumo curto do compromisso"
                       value={description}
-                      onChange={(e) => setDescription(e.target.value)}
+                      onChange={(e) => { setDescription(e.target.value); if (formErrors.description) setFormErrors(prev => ({ ...prev, description: undefined })); }}
+                      aria-invalid={formErrors.description ? 'true' : 'false'}
+                      aria-describedby={formErrors.description ? 'agenda-desc-error' : undefined}
                       className="w-full owner-input rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500"
                     />
+                    {formErrors.description && <p id="agenda-desc-error" role="alert" className="mt-1 text-[11px] text-rose-600 dark:text-rose-300">{formErrors.description}</p>}
                   </div>
 
                   <div className="sm:col-span-2">
@@ -233,9 +236,12 @@ export function AgendaEventForm({ draft, errors: formErrors, editingId, mutating
                       rows={2}
                       placeholder="Anotações operacionais internas"
                       value={notes}
-                      onChange={(e) => setNotes(e.target.value)}
+                      onChange={(e) => { setNotes(e.target.value); if (formErrors.notes) setFormErrors(prev => ({ ...prev, notes: undefined })); }}
+                      aria-invalid={formErrors.notes ? 'true' : 'false'}
+                      aria-describedby={formErrors.notes ? 'agenda-notes-error' : undefined}
                       className="w-full owner-input rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 resize-none"
                     />
+                    {formErrors.notes && <p id="agenda-notes-error" role="alert" className="mt-1 text-[11px] text-rose-600 dark:text-rose-300">{formErrors.notes}</p>}
                   </div>
                 </div>
               </div>

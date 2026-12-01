@@ -63,7 +63,7 @@ public sealed partial class AdminService
             && o.Items.Any() && o.Items.All(i => i.UnitCost != null));
         var covered = await completeOrders.CountAsync(ct);
         var profit = await completeOrders.SelectMany(o => o.Items)
-            .SumAsync(i => (i.UnitPrice - i.UnitCost!.Value) * i.Quantity, ct);
+            .SumAsync(i => ((i.UnitPrice - i.UnitCost!.Value) * i.Quantity) - i.DiscountAmount, ct);
         var scopedPayments = PaymentsByChannel(range);
         var scopedRefunds = ScopedRefunds(range);
         var refundEvents = DatedRefunds(scopedRefunds, range);

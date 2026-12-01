@@ -16,7 +16,7 @@ if (!$ResultsDirectory) { $ResultsDirectory = Join-Path $repo 'test-results/post
 $run = Join-Path $ResultsDirectory ('run-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $run -Force | Out-Null
 $classes = @(
-    'AdminAgendaServiceTests', 'OrderPricingTests', 'OwnerTeamAndTrackingTests',
+    'AdminAgendaServiceTests', 'FinanceDiscountTests', 'OrderPricingTests', 'OwnerTeamAndTrackingTests',
     'ProductBatchTests', 'PagBankPaymentReconciliationServiceTests',
     'PrivacyModuleTests', 'StorefrontFlowTests', 'AdminSecurityTests', 'PostgresLabGuardTests'
 )
