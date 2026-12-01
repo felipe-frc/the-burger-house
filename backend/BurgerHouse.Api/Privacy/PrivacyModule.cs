@@ -129,7 +129,7 @@ public sealed class PrivacyController(PrivacyService service, PrivacyDbContext p
         options.Value.BusinessAddress, options.Value.PrivacyContact, options.Value.RetentionPolicyVersion, draft = true,
     };
     // Stateless header-authenticated endpoint (X-Order-Access bound to OrderId); does not use browser cookies.
-    [HttpPost("requests"), IgnoreAntiforgeryToken, RequestSizeLimit(8192)]
+    [HttpPost("requests"), RequestSizeLimit(8192)]
     public async Task<IActionResult> Submit(SubmitPrivacyRequest command, CancellationToken ct)
     {
         if (!Owns(command.OrderId)) return NotFound();

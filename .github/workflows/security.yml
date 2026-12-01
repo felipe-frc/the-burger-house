@@ -34,7 +34,7 @@ jobs:
           gitleaks git --log-opts="--all" --redact=100 --config .gitleaks.toml --report-format json --report-path test-results/quality/security/gitleaks.json
       - run: python scripts/check-publication.py --history
       - run: npm run audit:dependencies
-      - run: dotnet restore backend/BurgerHouse.sln
+      - run: dotnet restore backend/BurgerHouse.sln -warnaserror:NU1900
       - run: npm run audit:nuget
       - name: Upload scanner diagnostics
         if: always()

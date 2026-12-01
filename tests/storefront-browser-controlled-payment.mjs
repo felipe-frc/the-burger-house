@@ -1,35 +1,53 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { mkdir, readFile } from "node:fs/promises";
-import { createServer } from "node:http";
-import { extname, join } from "node:path";
+import { createServer, request as httpRequest } from "node:http";
+import { extname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { chromium, expect } from "@playwright/test";
 import { resolveStaticFile } from "../scripts/homologation-static.mjs";
 import { buildIsolatedPackage } from "./build-isolated-package.mjs";
 
-const upstream = new URL(process.argv[2]);
-const delivery = process.argv[3] === "delivery";
+export function controlledLoopbackPort(origin) {
+const upstream = new URL(origin);
 assert.equal(upstream.protocol, "http:");
 assert.equal(upstream.hostname, "127.0.0.1");
 assert.match(upstream.port, /^\d+$/);
+assert.equal(upstream.username + upstream.password + upstream.pathname + upstream.search + upstream.hash, "/");
+const upstreamPort = Number(upstream.port);
+assert.ok(Number.isInteger(upstreamPort) && upstreamPort >= 1 && upstreamPort <= 65535);
+return upstreamPort;
+}
 
-const bundle = process.env.BURGER_BUILD_OUTPUT_DIR ? null : buildIsolatedPackage();
-const staticRoot = join(process.env.BURGER_BUILD_OUTPUT_DIR ?? bundle.output, "static");
+export function createControlledPaymentGateway(upstreamPort, staticRoot) {
+assert.ok(Number.isInteger(upstreamPort) && upstreamPort >= 1 && upstreamPort <= 65535);
 const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css",
   ".webp": "image/webp", ".svg": "image/svg+xml", ".png": "image/png", ".webm": "video/webm", ".mp4": "video/mp4" };
-const gateway = createServer(async (request, response) => {
+return createServer(async (request, response) => {
   try {
-    const { pathname } = new URL(request.url, "http://127.0.0.1");
+    const { pathname, search } = new URL(request.url, "http://127.0.0.1");
     if (pathname.startsWith("/api/") || pathname === "/__acceptance/approve") {
       const chunks = [];
       for await (const chunk of request) chunks.push(chunk);
       const headers = request.headers["content-type"] ? { "content-type": request.headers["content-type"] } : {};
-      const result = await fetch(new URL(pathname, upstream), {
-        method: request.method, headers, body: chunks.length ? Buffer.concat(chunks) : undefined,
-        redirect: "error", signal: AbortSignal.timeout(8000),
+      if (request.headers['x-order-access']) headers['x-order-access'] = request.headers['x-order-access'];
+      // Only the local test listener is reachable. A request path cannot replace its host;
+      // node:http does not follow redirects or honor an external proxy configuration.
+      const result = await new Promise((resolve, reject) => {
+        const outgoing = httpRequest({ hostname: "127.0.0.1", port: upstreamPort, path: pathname + search,
+          method: request.method, headers, signal: AbortSignal.timeout(8000) }, incoming => {
+          const body = [];
+          incoming.on("data", chunk => body.push(chunk));
+          incoming.on("error", reject);
+          incoming.on("end", () => {
+            if (incoming.statusCode >= 300 && incoming.statusCode < 400) { reject(new Error("Unexpected upstream redirect")); return; }
+            resolve({ status: incoming.statusCode, contentType: incoming.headers["content-type"], body: Buffer.concat(body) });
+          });
+        });
+        outgoing.on("error", reject);
+        outgoing.end(chunks.length ? Buffer.concat(chunks) : undefined);
       });
-      response.writeHead(result.status, { "Content-Type": result.headers.get("content-type") ?? "application/json" })
-        .end(Buffer.from(await result.arrayBuffer()));
+      response.writeHead(result.status, { "Content-Type": result.contentType ?? "application/json" }).end(result.body);
       return;
     }
     const { status, file } = await resolveStaticFile(staticRoot, pathname);
@@ -40,7 +58,14 @@ const gateway = createServer(async (request, response) => {
     response.writeHead(502).end();
   }
 });
+}
 
+async function runControlledPayment() {
+const upstreamPort = controlledLoopbackPort(process.argv[2]);
+const delivery = process.argv[3] === "delivery";
+const bundle = process.env.BURGER_BUILD_OUTPUT_DIR ? null : buildIsolatedPackage();
+const staticRoot = join(process.env.BURGER_BUILD_OUTPUT_DIR ?? bundle.output, "static");
+const gateway = createControlledPaymentGateway(upstreamPort, staticRoot);
 let browser;
 let step = "iniciar Chromium";
 try {
@@ -148,6 +173,10 @@ try {
   process.exitCode = 1;
 } finally {
   await browser?.close();
+  gateway.closeAllConnections();
   if (gateway.listening) await new Promise(resolve => gateway.close(resolve));
   bundle?.cleanup();
 }
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) await runControlledPayment();

@@ -50,7 +50,11 @@ public sealed class OwnerRecoveryHostTests
             process.StandardInput.Close();
             var stdout = process.StandardOutput.ReadToEndAsync();
             var stderr = process.StandardError.ReadToEndAsync();
-            await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
+            try { await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30)); }
+            finally
+            {
+                if (!process.HasExited) { process.Kill(entireProcessTree: true); await process.WaitForExitAsync(); }
+            }
             var output = await stdout;
             var errors = await stderr;
             Assert.True(process.ExitCode == (inspectOnly == true ? 0 : 1), $"Host result: {process.ExitCode}; {output}; {errors}");

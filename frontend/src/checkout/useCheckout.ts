@@ -27,7 +27,7 @@ export function useCheckout({ isOpen, cart, onUpdateCart, onOpen, initialMode, s
   initialMode: 'takeaway' | 'delivery';
   storefrontCatalog: StorefrontCatalog;
 }) {
-  const draft = useRef(readCheckoutDraft()).current;
+  const [draft] = useState(readCheckoutDraft);
   const [step, setStep] = useState<Step>(draft?.step ?? 'bag');
   const [form, setForm] = useState<CheckoutForm>(draft?.form ?? { ...emptyCheckoutForm, fulfillment: initialMode === 'delivery' ? 'delivery' : 'pickup' });
   const [errors, setErrors] = useState<Partial<Record<keyof CheckoutForm, boolean>>>({});
@@ -128,8 +128,8 @@ export function useCheckout({ isOpen, cart, onUpdateCart, onOpen, initialMode, s
       }
       const confirmed = normalizePaymentStatus(payment.status);
       setStatus(confirmed);
-      if (confirmed === 'Approved') {
-        if (context.basketId && !context.cartApplied) {
+      if (confirmed === 'Approved' && !context.cartApplied) {
+        if (context.basketId) {
           await settleBasket(context.basketId, context.orderId, context.cartSnapshot ?? []);
           void trackDemoPurchase(context.orderId);
         }
@@ -329,7 +329,7 @@ export function useCheckout({ isOpen, cart, onUpdateCart, onOpen, initialMode, s
     const contact = publicWhatsAppNumber();
     if (!contact) return;
     const context = sessionRef.current;
-    if (!context || lock.current || !context.lines || !context.address) return;
+    if (!context || lock.current || !context.lines) return;
     const confirmed = await checkPayment();
     if (confirmed !== 'Approved' || context !== sessionRef.current) return;
     const money = (value: number) => formatBRL(value, english);
@@ -337,7 +337,8 @@ export function useCheckout({ isOpen, cart, onUpdateCart, onOpen, initialMode, s
       context.fulfillment === 'pickup' ? (english ? 'Pickup' : 'Retirada') : (english ? 'Delivery' : 'Entrega'),
       ...context.lines.map(line => `${line.quantity}x ${line.name} (${money(line.price)} ${english ? 'each' : 'un.'}) — ${money(line.price * line.quantity)}`),
       `Subtotal: ${money(context.subtotal)}`, `${english ? 'Delivery fee' : 'Taxa de entrega'}: ${money(context.deliveryFee)}`,
-      `Total: ${money(context.total)}`, `${english ? 'Address' : 'Endereço'}: ${context.address}`,
+      `Total: ${money(context.total)}`,
+      ...(context.address ? [`${english ? 'Address' : 'Endereço'}: ${context.address}`] : []),
       ...(context.observation ? [`${english ? 'Notes' : 'Observações'}: ${context.observation}`] : []) ].join('\n');
     const url = `https://api.whatsapp.com/send/?phone=${contact}&text=${encodeURIComponent(message)}`;
     const opened = window.open(url, '_blank');

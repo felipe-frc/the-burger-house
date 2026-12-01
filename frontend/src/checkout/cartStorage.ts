@@ -47,6 +47,13 @@ export function readBasket(preferred?: string) {
   const id = currentBasketId() ?? startBasket(preferred);
   return read(id);
 }
+export function basketHasAppliedOrder(id: string, orderId: number) {
+  if (!validId(id)) return false;
+  try {
+    const value = JSON.parse(localStorage.getItem(CART_PREFIX + id) ?? 'null');
+    return value?.version === 2 && value.id === id && Array.isArray(value.appliedOrders) && value.appliedOrders.includes(orderId);
+  } catch { return memory?.id === id && memory.appliedOrders.includes(orderId); }
+}
 export function persistBasket(items: StoredLine[]) {
   const value = readBasket();
   if (JSON.stringify(value.items) === JSON.stringify(items)) return;

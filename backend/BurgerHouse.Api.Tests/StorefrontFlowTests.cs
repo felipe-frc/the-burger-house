@@ -180,7 +180,7 @@ public sealed class StorefrontFlowTests
                 var browserClient = app.CreateClient(new() { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
                 using (browserClient)
                 {
-                    await RunChromiumAsync(browserClient, fulfillment,
+                    orderAccess = await RunChromiumAsync(browserClient, fulfillment,
                         app.Services.GetRequiredService<IWebHostEnvironment>().ContentRootPath, async () =>
                         {
                             await AssertOwnerPendingOrderAsync(client);
@@ -397,7 +397,7 @@ public sealed class StorefrontFlowTests
     }
 
     // Test-only HTTP bridge through the already isolated TestServer. No administrative or external route is exposed.
-    private static async Task RunChromiumAsync(HttpClient client, string fulfillment, string contentRoot,
+    private static async Task<string> RunChromiumAsync(HttpClient client, string fulfillment, string contentRoot,
         Func<Task<HttpStatusCode>> approve)
     {
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { Args = [] });
@@ -405,6 +405,7 @@ public sealed class StorefrontFlowTests
         builder.Logging.ClearProviders();
         builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0));
         await using var bridge = builder.Build();
+        string? observedOrderProof = null;
         bridge.Run(async context =>
         {
             var method = context.Request.Method;
@@ -426,6 +427,11 @@ public sealed class StorefrontFlowTests
             }
 
             using var request = new HttpRequestMessage(new HttpMethod(method), path);
+            if (context.Request.Headers.TryGetValue("X-Order-Access", out var orderProof))
+            {
+                request.Headers.TryAddWithoutValidation("X-Order-Access", orderProof.ToArray());
+                if (orderProof.Count == 1) observedOrderProof = orderProof[0];
+            }
             if (context.Request.ContentLength > 0)
             {
                 request.Content = new StreamContent(context.Request.Body);
@@ -464,6 +470,7 @@ public sealed class StorefrontFlowTests
             if (!browser.HasExited) browser.Kill(entireProcessTree: true);
             await bridge.StopAsync();
         }
+        return observedOrderProof ?? throw new InvalidOperationException("The browser flow did not supply its order capability.");
     }
 
     private sealed class ProviderStub(Func<HttpRequestMessage, Task<HttpResponseMessage>> send) : HttpMessageHandler

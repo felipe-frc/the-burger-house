@@ -19,7 +19,7 @@ export function validateBrowserReport(report, suite) {
   }
   visit(report.suites);
   const passed = cases.filter(test => test.status === 'passed');
-  const minimums = suite === 'integration' ? { desktop: 59, mobile: 41 } : suite === 'owner' ? { '': 105 } : null;
+  const minimums = suite === 'integration' ? { desktop: 60, mobile: 42 } : suite === 'owner' ? { '': 105 } : null;
   if (!minimums) throw new Error('Unknown browser suite.');
   for (const [project, count] of Object.entries(minimums)) if (passed.filter(test => test.project === project).length < count) throw new Error(`Insufficient collected cases for ${suite}/${project}.`);
   const requiredFiles = suite === 'integration' ? ['checkout.spec.ts', 'privacy.spec.ts', 'frontend-audit.spec.ts', 'menu-images.spec.ts'] : ['owner-react.contract.spec.js', 'owner-react.structural.spec.js', 'owner-react.entrypoints.spec.js', 'owner-react.smoke.spec.js'];

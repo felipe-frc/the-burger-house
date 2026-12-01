@@ -17,7 +17,6 @@ public sealed class CheckoutController(
 {
     // Stateless header-authenticated endpoint (X-Order-Access via PublicOrderAccessFilter); does not use browser cookies.
     [HttpPost("{orderId:int}")]
-    [IgnoreAntiforgeryToken]
     public async Task<IActionResult> CreateCheckoutAsync(
         int orderId,
         CancellationToken cancellationToken)

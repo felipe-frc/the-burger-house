@@ -28,7 +28,6 @@ public sealed class PagBankWebhooksController(
 
     // Server-to-server webhook authenticated by mandatory ECDSA/SHA-256 x-payload-signature; never uses browser cookies.
     [HttpPost]
-    [IgnoreAntiforgeryToken]
     [Consumes("application/json")]
     [RequestSizeLimit(MaximumPayloadBytes)]
     public async Task<IActionResult> Receive(

@@ -27,7 +27,7 @@ public sealed class DeliveryTrackingController(IDeliveryTrackingService service,
 }
 
 // Stateless Bearer-token controller (POST/PUT/DELETE); does not authenticate via browser cookies.
-[ApiController, Route("api/courier/tracking/{id:int:min(1)}"), EnableRateLimiting("CourierTracking"), IgnoreAntiforgeryToken]
+[ApiController, Route("api/courier/tracking/{id:int:min(1)}"), EnableRateLimiting("CourierTracking")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class CourierPositionController(IDeliveryTrackingService service, TimeProvider clock) : ControllerBase
 {

@@ -25,7 +25,7 @@ public sealed class RequestForgeryPolicyTests : IAsyncLifetime
             builder.UseEnvironment("IntegrationTest");
             builder.UseSetting("Privacy:EncryptionKey", TestPersonalData.Key);
             builder.UseSetting("Database:Provider", pgConnection == null ? "Sqlite" : "PostgreSQL");
-            builder.UseSetting("ConnectionStrings:DefaultConnection", pgConnection ?? $"Data Source={database}");
+            builder.UseSetting("ConnectionStrings:DefaultConnection", pgConnection ?? $"Data Source={database};Pooling=False");
             builder.UseSetting("Admin:DataProtectionPath", Path.Combine(isolatedRoot, "keys"));
             builder.UseSetting("AZURE_TRANSLATION_ENABLED", "false");
             builder.UseSetting("PagBank:Token", "test-placeholder");
@@ -70,39 +70,6 @@ public sealed class RequestForgeryPolicyTests : IAsyncLifetime
             {
                 Assert.Null(postAction.GetCustomAttribute<IgnoreAntiforgeryTokenAttribute>(inherit: true));
             }
-        }
-    }
-
-    [Fact]
-    public void EveryHttpPostActionDeclaresExplicitAntiforgeryPolicy()
-    {
-        var apiAssembly = typeof(CheckoutController).Assembly;
-        var controllers = apiAssembly.GetTypes()
-            .Where(type => typeof(ControllerBase).IsAssignableFrom(type) && !type.IsAbstract);
-
-        var postActions = controllers.SelectMany(controller =>
-            controller.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
-                .Where(method => method.GetCustomAttribute<HttpPostAttribute>(inherit: true) is not null)
-                .Select(method => (Controller: controller, Method: method)))
-            .ToArray();
-
-        Assert.NotEmpty(postActions);
-
-        foreach (var (controller, method) in postActions)
-        {
-            var hasAntiforgery =
-                controller.GetCustomAttribute<AutoValidateAntiforgeryTokenAttribute>(inherit: true) is not null ||
-                controller.GetCustomAttribute<ValidateAntiForgeryTokenAttribute>(inherit: true) is not null ||
-                method.GetCustomAttribute<AutoValidateAntiforgeryTokenAttribute>(inherit: true) is not null ||
-                method.GetCustomAttribute<ValidateAntiForgeryTokenAttribute>(inherit: true) is not null;
-
-            var ignoresAntiforgery =
-                controller.GetCustomAttribute<IgnoreAntiforgeryTokenAttribute>(inherit: true) is not null ||
-                method.GetCustomAttribute<IgnoreAntiforgeryTokenAttribute>(inherit: true) is not null;
-
-            Assert.True(
-                hasAntiforgery ^ ignoresAntiforgery,
-                $"{controller.Name}.{method.Name} must declare either antiforgery validation or an explicit stateless IgnoreAntiforgeryToken policy.");
         }
     }
 

@@ -17,7 +17,7 @@ import { OrderDrawer } from './components/OrderDrawer';
 import { LoyaltyModal } from './components/LoyaltyModal';
 import { LandingScroll, LandingPanel } from './components/LandingScroll';
 import { BurgerItem } from './utils/menu';
-import { catalogProduct, hasReturnParameters, persistDrawerCart, readDrawerCart, readSession, mergeCartMutation, readCheckoutDraft, beginCartVisit } from './checkout/model';
+import { catalogProduct, hasReturnParameters, persistDrawerCart, readDrawerCart, readSession, mergeCartMutation, readCheckoutDraft } from './checkout/model';
 import { useStorefrontCatalog } from './utils/useStorefrontCatalog';
 import { CART_CHANGED, CART_PREFIX } from './checkout/cartStorage';
 import { PrivacyPreferences } from './privacy/PrivacyPreferences';
@@ -28,7 +28,7 @@ const FullMenuModal = lazy(() => import('./components/FullMenuModal').then(modul
 export default function App() {
   useEffect(() => startAnalytics({ enabled: import.meta.env.VITE_ANALYTICS_ENABLED, measurementId: import.meta.env.VITE_GA4_MEASUREMENT_ID }), []);
   const storefrontCatalog = useStorefrontCatalog();
-  const [cart, replaceCart] = useState(() => { beginCartVisit(); return readDrawerCart(); });
+  const [cart, replaceCart] = useState(readDrawerCart);
   const [bagTotal, setBagTotal] = useState<number | null>(null);
   const renderedCart = useRef(cart); renderedCart.current = cart;
   const setCart = useCallback((next: React.SetStateAction<ReturnType<typeof readDrawerCart>>) => {

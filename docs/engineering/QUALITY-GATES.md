@@ -1,5 +1,7 @@
 # Quality gates e supply chain — Pacote 03
 
+Atualização posterior, PR #25: este documento preserva as medições iniciais do pacote. A [consolidação corretiva](CHECKOUT-STORAGE-PRIVACY.md) registra o checkout e as validações atuais; a [revisão CodeQL](CODEQL-CSRF-REVIEW.md) substitui a estratégia inicial pela análise completa em PR/main, descreve os seis achados contextuais e a limitação local de recursos. Não use a aprovação de uma análise do diff como prova de análise integral.
+
 Referência de implementação: 30/11/2026, branch `ci/quality-and-supply-chain`, baseada em `17744141821cc3861db3c86f6d13fde1683832de` (Pacote 02 integrado pela PR #19). A [baseline](BASELINE.md) e o [gate de runtime/PostgreSQL](RUNTIME-POSTGRES-GATE.md) permanecem registros históricos intactos.
 
 ## Resultado e limites

@@ -21,7 +21,6 @@ public class OrdersController : ControllerBase
 
     // Public stateless JSON quote endpoint; no cookie auth and no state mutation.
     [HttpPost("quote")]
-    [IgnoreAntiforgeryToken]
     public async Task<IActionResult> Quote(CreateOrderRequest request, CancellationToken ct)
     {
         if (_pricing is null) return BadRequest(new { error = "A cotação está indisponível." });
@@ -31,7 +30,6 @@ public class OrdersController : ControllerBase
 
     // Public anonymous JSON storefront endpoint; no cookie auth and CORS-restricted.
     [HttpPost]
-    [IgnoreAntiforgeryToken]
     public async Task<ActionResult<CreateOrderResponse>> CreateAsync(
         [FromBody] CreateOrderRequest request,
         CancellationToken cancellationToken)
