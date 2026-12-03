@@ -13,13 +13,13 @@
     "test:coverage": "node --input-type=module -e \"import { mkdirSync } from 'node:fs'; mkdirSync('coverage', { recursive: true });\" && node --import tsx --experimental-test-coverage --test-reporter=spec --test-reporter=lcov --test-reporter-destination=stdout --test-reporter-destination=coverage/lcov.info --test-coverage-include=src/**/*.ts --test-coverage-exclude=**/*.test.ts --test src/utils/menu.test.ts src/utils/locationMap.test.ts src/components/burger-menu/ingredients.test.ts src/checkout/cartStorage.test.ts src/data/nutrition.test.ts src/privacy/consent.test.ts src/privacy/analytics.test.ts"
   },
   "dependencies": {
-    "@tailwindcss/vite": "^4.3.3",
-    "@vitejs/plugin-react": "^6.1.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@vitejs/plugin-react": "^6.3.0",
     "lucide-react": "^0.546.0",
-    "maplibre-gl": "6.16.0",
+    "maplibre-gl": "6.20.0",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
-    "vite": "^8.3.0"
+    "vite": "^8.4.0"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",
@@ -27,7 +27,7 @@
     "@types/react-dom": "^19.3.0",
     "esbuild": "^0.28.2",
     "gsap": "^3.15.0",
-    "tailwindcss": "^4.3.3",
+    "tailwindcss": "^4.3.5",
     "tsx": "^4.21.0",
     "typescript": "^7.0.2"
   }
