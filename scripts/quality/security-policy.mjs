@@ -32,22 +32,60 @@ function resolveSarifRule(run, item) {
   return undefined;
 }
 
+function formatNpmFix(fixAvailable) {
+  if (fixAvailable === true) return 'fix available';
+  if (fixAvailable === false || fixAvailable == null) return 'no automatic fix';
+  if (typeof fixAvailable === 'object' && fixAvailable.name) {
+    return `${fixAvailable.name}@${fixAvailable.version ?? 'latest'}${fixAvailable.isSemVerMajor ? ' (major)' : ''}`;
+  }
+  return 'unknown';
+}
+
+function summarizeNpmFinding(name, item) {
+  const advisory = Array.isArray(item.via) ? item.via.find(entry => entry && typeof entry === 'object' && entry.title) : undefined;
+  const scope = item.isDirect ? 'direct' : 'transitive';
+  const parts = [`${name} [${item.severity}, ${scope}]`];
+  if (item.range) parts.push(`range=${item.range}`);
+  if (advisory?.url) parts.push(advisory.url);
+  else if (advisory?.title) parts.push(advisory.title);
+  parts.push(`fix=${formatNpmFix(item.fixAvailable)}`);
+  return parts.join(' ');
+}
+
+function summarizeNugetFinding(item, advisory) {
+  const parts = [`${item.id}`];
+  if (item.resolvedVersion) parts.push(`version=${item.resolvedVersion}`);
+  parts.push(`[${advisory.severity.toLowerCase()}]`);
+  if (advisory.advisoryurl) parts.push(advisory.advisoryurl);
+  return parts.join(' ');
+}
+
 export function checkSecurity(kind, report, { acceptReviewedFinding = () => false } = {}) {
   if (!report || typeof report !== 'object') throw new Error('Invalid scanner report.');
   const findings = [];
+  const details = [];
   if (kind === 'npm') {
     if (report.error || !Number.isInteger(report.metadata?.vulnerabilities?.total) || !Number.isInteger(report.metadata?.vulnerabilities?.high) || !Number.isInteger(report.metadata?.vulnerabilities?.critical) || !report.vulnerabilities || Array.isArray(report.vulnerabilities) || typeof report.vulnerabilities !== 'object') throw new Error('npm audit did not produce a valid successful report.');
-    if (report.metadata.vulnerabilities.high || report.metadata.vulnerabilities.critical) findings.push('metadata-high-critical');
     for (const [name, item] of Object.entries(report.vulnerabilities)) {
       if (!severities.has(item.severity)) throw new Error('Unknown npm advisory severity.');
-      if (blocked(item.severity)) findings.push(name);
+      if (blocked(item.severity)) {
+        findings.push(name);
+        details.push(summarizeNpmFinding(name, item));
+      }
+    }
+    if ((report.metadata.vulnerabilities.high || report.metadata.vulnerabilities.critical) && !findings.length) {
+      findings.push('metadata-high-critical');
+      details.push(`metadata reports high=${report.metadata.vulnerabilities.high} critical=${report.metadata.vulnerabilities.critical}`);
     }
   } else if (kind === 'nuget') {
     if (report.version !== 1 || !Array.isArray(report.projects) || !report.projects.length || !report.parameters?.includes('--include-transitive') || !report.parameters?.includes('--vulnerable') || report.problems?.some(problem => ['error', 'warning'].includes(problem.level?.toLowerCase()))) throw new Error('Invalid or incomplete NuGet audit.');
     for (const project of report.projects) for (const framework of project.frameworks ?? []) for (const item of [...framework.topLevelPackages ?? [], ...framework.transitivePackages ?? []]) {
       for (const advisory of item.vulnerabilities ?? []) {
         if (!severities.has(advisory.severity?.toLowerCase())) throw new Error('Unknown NuGet advisory severity.');
-        if (blocked(advisory.severity)) findings.push(item.id);
+        if (blocked(advisory.severity)) {
+          findings.push(item.id);
+          details.push(summarizeNugetFinding(item, advisory));
+        }
       }
     }
   } else if (kind === 'sarif') {
@@ -61,12 +99,37 @@ export function checkSecurity(kind, report, { acceptReviewedFinding = () => fals
         const rawScore = rule.properties?.['security-severity'];
         const score = rawScore === null || rawScore === '' ? NaN : Number(rawScore);
         if (Number.isFinite(score) && score >= 7) {
-          if (!acceptReviewedFinding(run, item, rule, score)) findings.push(item.ruleId ?? item.rule?.id ?? rule.id);
+          if (!acceptReviewedFinding(run, item, rule, score)) {
+            const id = item.ruleId ?? item.rule?.id ?? rule.id;
+            findings.push(id);
+            details.push(`${id} [security-severity=${score}]`);
+          }
         }
         else if (rule?.properties?.tags?.includes('security') && !Number.isFinite(score)) throw new Error('Security result has no severity.');
       }
     }
   } else throw new Error('Unknown scanner kind.');
-  if (findings.length) throw new Error(`${kind}: high/critical findings block approval (${findings.length}).`);
+  if (findings.length) {
+    const summary = details.length ? `\n  - ${details.join('\n  - ')}` : '';
+    throw new Error(`${kind}: high/critical findings block approval (${findings.length}).${summary}`);
+  }
   return { kind, blockingFindings: 0 };
+}
+
+export function listNonBlockingFindings(kind, report) {
+  if (!report || typeof report !== 'object') return [];
+  const warnings = [];
+  if (kind === 'npm' && report.vulnerabilities && typeof report.vulnerabilities === 'object' && !Array.isArray(report.vulnerabilities)) {
+    for (const [name, item] of Object.entries(report.vulnerabilities)) {
+      if (severities.has(item.severity) && !blocked(item.severity)) warnings.push(summarizeNpmFinding(name, item));
+    }
+  } else if (kind === 'nuget' && Array.isArray(report.projects)) {
+    for (const project of report.projects) for (const framework of project.frameworks ?? []) for (const item of [...framework.topLevelPackages ?? [], ...framework.transitivePackages ?? []]) {
+      for (const advisory of item.vulnerabilities ?? []) {
+        const sev = advisory.severity?.toLowerCase();
+        if (severities.has(sev) && !blocked(sev)) warnings.push(summarizeNugetFinding(item, advisory));
+      }
+    }
+  }
+  return warnings;
 }
