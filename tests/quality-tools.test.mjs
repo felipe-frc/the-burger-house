@@ -8,8 +8,42 @@ test('npm gate accepts a clean report and rejects high/critical advisories and s
   const clean = { metadata: { vulnerabilities: { total: 0, high: 0, critical: 0 } }, vulnerabilities: {} };
   assert.equal(checkSecurity('npm', clean).blockingFindings, 0);
   for (const severity of ['high', 'critical']) assert.throws(() => checkSecurity('npm', { ...clean, vulnerabilities: { synthetic: { severity } } }), /block approval/);
+  assert.throws(() => checkSecurity('npm', { ...clean, metadata: { vulnerabilities: { total: 1, high: 1, critical: 0 } } }), /metadata-high-critical|high=1/);
+  assert.throws(() => checkSecurity('npm', {
+    ...clean,
+    metadata: { vulnerabilities: { total: 1, high: 1, critical: 0 } },
+    vulnerabilities: {
+      ws: {
+        severity: 'high',
+        isDirect: false,
+        range: '8.0.0 - 8.22.2',
+        fixAvailable: true,
+        via: [{ title: 'Memory exhaustion DoS', url: 'https://github.com/advisories/GHSA-37g9-w4hg-h9qr' }],
+      },
+    },
+  }), err => {
+    assert.match(err.message, /block approval \(1\)/);
+    assert.match(err.message, /ws \[high, transitive\]/);
+    assert.match(err.message, /range=8\.0\.0 - 8\.22\.2/);
+    assert.match(err.message, /GHSA-37g9-w4hg-h9qr/);
+    assert.match(err.message, /fix=fix available/);
+    return true;
+  });
   assert.throws(() => checkSecurity('npm', { error: { code: 'SCANNER_UNAVAILABLE' } }));
   assert.throws(() => checkSecurity('npm', {}));
+});
+test('non-blocking advisory diagnostic lists moderate and low findings without blocking', async () => {
+  const { listNonBlockingFindings } = await import('../scripts/quality/security-policy.mjs');
+  const report = {
+    metadata: { vulnerabilities: { total: 2, low: 0, moderate: 1, high: 1, critical: 0 } },
+    vulnerabilities: {
+      semver: { severity: 'moderate', isDirect: false, range: '6.0.0 - 6.3.1', fixAvailable: true, via: [{ title: 'ReDoS' }] },
+      ws: { severity: 'high', isDirect: false, range: '8.0.0 - 8.22.2', fixAvailable: true },
+    },
+  };
+  const warnings = listNonBlockingFindings('npm', report);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /semver \[moderate, transitive\]/);
 });
 test('NuGet gate includes transitive advisories and rejects incomplete scans', () => {
   const clean = { version: 1, parameters: '--vulnerable --include-transitive', projects: [{ path: 'synthetic.csproj' }] };

@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
-import { checkSecurity } from './security-policy.mjs';
+import { checkSecurity, listNonBlockingFindings } from './security-policy.mjs';
 const scope = process.argv[2];
 const output = resolve(process.env.QUALITY_AUDIT_DIR || 'test-results/quality/security');
 mkdirSync(output, { recursive: true });
@@ -10,7 +10,12 @@ function audit(kind, label, command, args, accepted) {
   writeFileSync(join(output, label + '.json'), result.stdout || '');
   writeFileSync(join(output, label + '.stderr.log'), result.stderr || '');
   if (result.error || !accepted.includes(result.status)) throw result.error ?? new Error(`${label}: scanner failed (${result.status}).`);
-  console.log(label, checkSecurity(kind, JSON.parse(result.stdout)));
+  const parsed = JSON.parse(result.stdout);
+  const warnings = listNonBlockingFindings(kind, parsed);
+  if (warnings.length) {
+    console.warn(`${label}: ${warnings.length} non-blocking advisory warning(s):\n  - ${warnings.join('\n  - ')}`);
+  }
+  console.log(label, checkSecurity(kind, parsed));
 }
 if (scope === 'npm') {
   if (!process.env.npm_execpath) throw new Error('Run this gate through its npm script.');
